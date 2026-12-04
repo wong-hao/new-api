@@ -191,6 +191,7 @@ export type AuthSettings = {
   'cas.email_attribute': string
   'cas.group_enabled': boolean
   'cas.group_attribute': string
+  'cas.username_claim': boolean
   LinuxDOOAuthEnabled: boolean
   LinuxDOClientId: string
   LinuxDOClientSecret: string

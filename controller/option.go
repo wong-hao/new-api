@@ -248,6 +248,14 @@ func UpdateOption(c *gin.Context) {
 			common.ApiErrorT(c, "Cannot enable {{provider}}. Enter the CAS server URL first.", map[string]any{"provider": "CAS"})
 			return
 		}
+	case "cas.username_claim":
+		// Claiming by principal must not turn on while self-registration
+		// is open: anyone could create the same-named account first and
+		// receive the principal's access on their next sign-in.
+		if option.Value == "true" && common.RegisterEnabled {
+			common.ApiErrorT(c, "Cannot enable claiming accounts by CAS principal while registration is open. Disable new user registration first.")
+			return
+		}
 	case "LinuxDOOAuthEnabled":
 		if option.Value == "true" && common.LinuxDOClientId == "" {
 			common.ApiErrorT(c, "Cannot enable {{provider}}. Enter the {{provider}} Client ID and Client Secret first.", map[string]any{"provider": "LinuxDO OAuth"})

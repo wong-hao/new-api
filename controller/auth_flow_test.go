@@ -1128,7 +1128,8 @@ func TestOAuthBindIgnoresLegacyGitHubUsernames(t *testing.T) {
 // casProfileOAuthProvider follows the CAS provider contract for the fields a
 // sign-in can carry: the CAS principal identifies the account, the provider opts
 // in to filling in a missing display name and email, and it asserts the
-// department of the account.
+// department of the account. claims reports whether the provider offers
+// claiming by principal, mirroring the real provider's settings switch.
 type casProfileOAuthProvider struct {
 	authFlowTestOAuthProvider
 	principal   string
@@ -1136,6 +1137,7 @@ type casProfileOAuthProvider struct {
 	email       string
 	department  string
 	backfills   bool
+	claims      bool
 }
 
 func (*casProfileOAuthProvider) GetName() string { return "CAS" }
@@ -1163,6 +1165,11 @@ func (provider *casProfileOAuthProvider) AssertedGroup(*oauth.OAuthToken) string
 		return ""
 	}
 	return provider.department
+}
+
+// ClaimsPrincipalByUsername mirrors the provider's settings switch.
+func (provider *casProfileOAuthProvider) ClaimsPrincipalByUsername() bool {
+	return provider.claims
 }
 
 // TestOAuthLoginFillsInMissingProviderProfileFields covers a sign-in that lands
@@ -1327,6 +1334,117 @@ func TestOAuthLoginAppliesAssertedGroup(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestOAuthLoginClaimsAccountByPrincipal covers the claim of an
+// account created ahead of the first sign-in: the binding lands on
+// the same-named enabled account, a binding the account already
+// holds is refused rather than overwritten, a banned account is
+// left alone, and a claimant without the switch falls through to
+// registration.
+func TestOAuthLoginClaimsAccountByPrincipal(t *testing.T) {
+	const principal = "70202501661"
+	tests := []struct {
+		name          string
+		claims        bool
+		accountCasID  string
+		accountStatus int
+		register      bool
+	}{
+		{name: "a same-named account is claimed instead of created", claims: true},
+		{name: "an account already holding the identity is refused", claims: true, accountCasID: "someone-else"},
+		{name: "a banned account is left alone", claims: true, accountStatus: common.UserStatusDisabled},
+		{name: "the claim switch is off and registration follows", register: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			user, _ := setupSecurityEnrollmentTest(t)
+			previousRegister := common.RegisterEnabled
+			common.RegisterEnabled = test.register
+			t.Cleanup(func() { common.RegisterEnabled = previousRegister })
+			if test.accountStatus == 0 {
+				test.accountStatus = common.UserStatusEnabled
+			}
+			// Rename the account to the principal the sign-in asserts,
+			// which is what a pre-provisioned account looks like.
+			require.NoError(t, model.DB.Model(&model.User{}).Where("id = ?", user.Id).Updates(map[string]any{
+				"username": principal, "cas_id": test.accountCasID, "status": test.accountStatus,
+			}).Error)
+			require.NoError(t, model.PublishUserAuthCache(user.Id))
+
+			const slug = "cas-principal-claim-test"
+			oauth.Register(slug, &casProfileOAuthProvider{principal: principal, claims: test.claims})
+			t.Cleanup(func() { oauth.Unregister(slug) })
+			token, _, err := model.CreateAuthFlow(model.AuthFlowCreate{
+				Purpose: model.AuthFlowPurposeOAuth, Provider: slug, Intent: model.AuthFlowIntentLogin,
+				Payload: `{}`, ExpiresAt: time.Now().Add(time.Minute),
+			})
+			require.NoError(t, err)
+			router := gin.New()
+			router.GET("/api/oauth/:provider", HandleOAuth)
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/oauth/"+slug+"?state="+token+"&code=service-ticket", nil))
+
+			var result struct {
+				Success bool   `json:"success"`
+				Code    string `json:"code"`
+			}
+			require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
+
+			var claimed model.User
+			switch test.name {
+			case "a same-named account is claimed instead of created":
+				require.True(t, result.Success, response.Body.String())
+				require.NoError(t, model.DB.Where("cas_id = ?", principal).First(&claimed).Error)
+				// The sign-in lands on the pre-provisioned account.
+				assert.Equal(t, user.Id, claimed.Id)
+				assert.Equal(t, principal, claimed.Username)
+			case "an account already holding the identity is refused":
+				assert.False(t, result.Success)
+				assert.Equal(t, "ACCOUNT_ALREADY_BOUND", result.Code, response.Body.String())
+				// The refused claim leaves the existing binding and
+				// the sign-in does not create an account.
+				assert.Equal(t, "someone-else", reloadedCasID(t, user.Id))
+				assert.Zero(t, countUsersByCasID(t, principal))
+			case "a banned account is left alone":
+				// The disabled account cannot be claimed and self
+				// registration is closed, so the sign-in itself fails.
+				assert.False(t, result.Success)
+				assert.Contains(t, response.Body.String(), "New user registration has been disabled", response.Body.String())
+				assert.Equal(t, common.UserStatusDisabled, reloadedStatus(t, user.Id))
+				assert.Zero(t, countUsersByCasID(t, principal))
+			case "the claim switch is off and registration follows":
+				require.True(t, result.Success, response.Body.String())
+				require.NoError(t, model.DB.Where("cas_id = ?", principal).First(&claimed).Error)
+				assert.NotEqual(t, user.Id, claimed.Id)
+				assert.Equal(t, "", reloadedCasID(t, user.Id))
+				// The generated username falls back to the cas_<id>
+				// prefix once the asserted username is taken.
+				assert.Contains(t, claimed.Username, "cas_", claimed.Username)
+			}
+		})
+	}
+}
+
+func reloadedCasID(t *testing.T, userID int) string {
+	t.Helper()
+	var user model.User
+	require.NoError(t, model.DB.First(&user, userID).Error)
+	return user.CasId
+}
+
+func reloadedStatus(t *testing.T, userID int) int {
+	t.Helper()
+	var user model.User
+	require.NoError(t, model.DB.First(&user, userID).Error)
+	return user.Status
+}
+
+func countUsersByCasID(t *testing.T, casID string) int64 {
+	t.Helper()
+	var count int64
+	require.NoError(t, model.DB.Model(&model.User{}).Where("cas_id = ?", casID).Count(&count).Error)
+	return count
 }
 
 // groupChangeAuditParams returns the parameters of the group change a sign-in

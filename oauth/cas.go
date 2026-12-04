@@ -279,6 +279,20 @@ func (p *CASProvider) AssertedGroup(token *OAuthToken) string {
 	return firstCASAttribute(token.CASValidation.Attributes, settings.EffectiveGroupAttribute())
 }
 
+// ClaimsPrincipalByUsername reports whether a first sign-in may claim
+// an existing account whose username equals the CAS principal. The
+// switch is the administrator's statement that every username in this
+// deployment was issued by the campus, so the principal names the same
+// person on both sides. It must not turn on while self-registration is
+// open: with registration open, anyone can create the same-named
+// account first and receive the principal's access on their next
+// sign-in. The server enforces the registration guard itself, so a
+// stale settings page cannot leave the claim open.
+func (p *CASProvider) ClaimsPrincipalByUsername() bool {
+	settings := system_setting.GetCASSettings()
+	return settings.UsernameClaim && !common.RegisterEnabled
+}
+
 // ProviderUserIDColumn returns the users-table column storing this provider's user ID.
 func (p *CASProvider) ProviderUserIDColumn() string {
 	return "cas_id"

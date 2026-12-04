@@ -131,6 +131,73 @@ func UpdateUserBindColumnForSessionWithTx(tx *gorm.DB, identity AuthSessionIdent
 	return tx.Model(&User{}).Where("id = ?", identity.UserID).Update(column, value).Error
 }
 
+// ClaimPrincipal names the pieces of one claim: the binding column to
+// write, the identity principal to bind, and the username the
+// principal asserts.
+type ClaimPrincipal struct {
+	Column    string
+	Principal string
+	Username  string
+}
+
+// ClaimByPrincipal wraps ClaimByPrincipalWithTx in its own transaction
+// for callers that hold no open transaction, like the login flow.
+func ClaimByPrincipal(claim ClaimPrincipal) (*User, error) {
+	var claimed *User
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		claimed, err = ClaimByPrincipalWithTx(tx, claim.Column, claim.Principal, claim.Username)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return claimed, nil
+}
+
+// ClaimByPrincipalWithTx binds a provider identity to an existing
+// account found by username, inside the login flow's transaction. The
+// lock on the account row and the guarded update keep two concurrent
+// first sign-ins of the same principal from claiming one account
+// twice or splitting onto two accounts: the row lock serializes the
+// claimants, and the second re-reads the binding column before its
+// write, so it either claims another account or finds the binding
+// taken. A banned account is refused, and an account already holding
+// this identity is returned untouched so the caller can load it as a
+// normal existing user. No account by that username returns nil, and
+// the caller falls through to registration.
+func ClaimByPrincipalWithTx(tx *gorm.DB, column, principal, username string) (*User, error) {
+	if !userBindColumns[column] || principal == "" || username == "" {
+		return nil, ErrAccountBindingChanged
+	}
+	var user User
+	if err := lockForUpdate(tx).Where("username = ? AND status = ?", username, common.UserStatusEnabled).First(&user).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if user.CasId == principal {
+		return &user, nil
+	}
+	if user.CasId != "" {
+		return nil, ErrExternalIdentityAlreadyClaimed
+	}
+	result := tx.Model(&User{}).
+		Where("id = ? AND (cas_id = ? OR cas_id IS NULL)", user.Id, "").
+		Update("cas_id", principal)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected != 1 {
+		return nil, ErrExternalIdentityAlreadyClaimed
+	}
+	if err := tx.First(&user, user.Id).Error; err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
 func UpdateUserOAuthBindingForSessionWithTx(tx *gorm.DB, identity AuthSessionIdentity, providerID int, subject string) error {
 	if providerID <= 0 || subject == "" || len(subject) > 256 {
 		return ErrAccountBindingChanged

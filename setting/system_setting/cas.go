@@ -28,6 +28,13 @@ type CASSettings struct {
 	// on without naming one still uses what the campus directory is known to send.
 	GroupEnabled   bool   `json:"group_enabled"`
 	GroupAttribute string `json:"group_attribute"`
+	// UsernameClaim matches a first sign-in onto an existing account whose
+	// username equals the CAS principal, and binds the CAS identity to it
+	// instead of creating a cas_<id> account. It is off by default and is
+	// refused while self-registration is open, because with registration open
+	// anyone can create the same-named account first and receive the
+	// principal's access on their next sign-in.
+	UsernameClaim bool `json:"username_claim"`
 }
 
 // 默认配置

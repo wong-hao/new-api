@@ -91,6 +91,7 @@ const oauthSchema = z.object({
     email_attribute: z.string(),
     group_enabled: z.boolean(),
     group_attribute: z.string(),
+    username_claim: z.boolean(),
   }),
   LinuxDOOAuthEnabled: z.boolean(),
   LinuxDOClientId: z.string(),
@@ -128,6 +129,7 @@ type FlatOAuthDefaults = {
   'cas.email_attribute': string
   'cas.group_enabled': boolean
   'cas.group_attribute': string
+  'cas.username_claim': boolean
   'cas.enabled': boolean
   LinuxDOOAuthEnabled: boolean
   LinuxDOClientId: string
@@ -223,6 +225,7 @@ const buildFormDefaults = (defaults: FlatOAuthDefaults): OAuthFormValues => ({
     email_attribute: defaults['cas.email_attribute'] ?? '',
     group_enabled: defaults['cas.group_enabled'] ?? false,
     group_attribute: defaults['cas.group_attribute'] ?? '',
+    username_claim: defaults['cas.username_claim'] ?? false,
   },
   LinuxDOOAuthEnabled: defaults.LinuxDOOAuthEnabled,
   LinuxDOClientId: defaults.LinuxDOClientId ?? '',
@@ -261,6 +264,7 @@ const normalizeFormValues = (values: OAuthFormValues): FlatOAuthDefaults => ({
   'cas.email_attribute': values.cas.email_attribute,
   'cas.group_enabled': values.cas.group_enabled,
   'cas.group_attribute': values.cas.group_attribute,
+  'cas.username_claim': values.cas.username_claim,
   'cas.enabled': values.cas.enabled,
   LinuxDOOAuthEnabled: values.LinuxDOOAuthEnabled,
   LinuxDOClientId: values.LinuxDOClientId,
@@ -1040,6 +1044,29 @@ export function OAuthSection(props: OAuthSectionProps) {
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name='cas.username_claim'
+                  render={({ field }) => (
+                    <SettingsSwitchItem>
+                      <SettingsSwitchContent>
+                        <FormLabel>{t('Claim existing accounts by principal')}</FormLabel>
+                        <FormDescription>
+                          {t(
+                            "Binds a first CAS sign-in to the existing account whose username equals the CAS principal, instead of creating a new account. Requires registration to be disabled, so only the campus can create accounts."
+                          )}
+                        </FormDescription>
+                      </SettingsSwitchContent>
+                      <FormControl>
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
+                      </FormControl>
+                    </SettingsSwitchItem>
                   )}
                 />
 

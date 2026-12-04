@@ -452,6 +452,29 @@ func findOrCreateOAuthUser(c *gin.Context, provider oauth.Provider, oauthUser *o
 		return user, nil, nil
 	}
 
+	// A deployment that pre-provisions its accounts may have the
+	// username the principal names already created ahead of the first
+	// sign-in. When the administrator turned claiming on, that
+	// account is this sign-in's account, and the identity is bound to
+	// it instead of creating a cas_<id> twin. The claim runs in a
+	// transaction with the account row locked, so two concurrent first
+	// sign-ins of one principal cannot split onto two accounts.
+	if claimer, ok := provider.(oauth.PrincipalClaimProvider); ok && claimer.ClaimsPrincipalByUsername() {
+		claimedUser, err := model.ClaimByPrincipal(model.ClaimPrincipal{
+			Column:    provider.ProviderUserIDColumn(),
+			Principal: oauthUser.ProviderUserID,
+			Username:  oauthUser.Username,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		if claimedUser != nil {
+			user = claimedUser
+			common.SysLog(common.LogText("[OAuth] Claimed the existing account %s (ID: %d) for the %s principal", user.Username, user.Id, provider.GetName()))
+			return user, nil, nil
+		}
+	}
+
 	// Legacy GitHub bindings stored the login name, which only points at a
 	// candidate account. Values that are all digits are already numeric account
 	// IDs and never take part in the comparison.

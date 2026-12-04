@@ -74,6 +74,7 @@ const AUTH_SECTIONS = [
           'cas.email_attribute': settings['cas.email_attribute'],
           'cas.group_enabled': settings['cas.group_enabled'],
           'cas.group_attribute': settings['cas.group_attribute'],
+          'cas.username_claim': settings['cas.username_claim'],
           LinuxDOOAuthEnabled: settings.LinuxDOOAuthEnabled,
           LinuxDOClientId: settings.LinuxDOClientId,
           LinuxDOClientSecret: settings.LinuxDOClientSecret,

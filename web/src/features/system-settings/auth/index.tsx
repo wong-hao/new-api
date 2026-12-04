@@ -59,6 +59,7 @@ const defaultAuthSettings: AuthSettings = {
   'cas.email_attribute': '',
   'cas.group_enabled': false,
   'cas.group_attribute': '',
+  'cas.username_claim': false,
   LinuxDOOAuthEnabled: false,
   LinuxDOClientId: '',
   LinuxDOClientSecret: '',

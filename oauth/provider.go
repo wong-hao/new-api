@@ -73,3 +73,18 @@ type GroupAssignmentProvider interface {
 	// deployment has not asked for one or the assertion carries none.
 	AssertedGroup(token *OAuthToken) string
 }
+
+// PrincipalClaimProvider is implemented by providers whose principal
+// may name an account that was created ahead of the first sign-in —
+// a campus directory whose usernames an administrator pre-provisioned.
+// A provider opts in only when its principal is one the account holder
+// cannot choose, and the login flow still refuses the claim while
+// self-registration is open, because with registration open anyone can
+// create the same-named account first and receive the principal's
+// access on their next sign-in.
+type PrincipalClaimProvider interface {
+	// ClaimsPrincipalByUsername reports whether a first sign-in through
+	// this provider may claim an existing account by the username it
+	// asserts.
+	ClaimsPrincipalByUsername() bool
+}

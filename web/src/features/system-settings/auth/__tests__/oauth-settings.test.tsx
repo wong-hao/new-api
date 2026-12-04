@@ -64,6 +64,7 @@ const defaults: ComponentProps<typeof OAuthSection>['defaultValues'] = {
   'cas.email_attribute': '',
   'cas.group_enabled': false,
   'cas.group_attribute': '',
+  'cas.username_claim': false,
   LinuxDOOAuthEnabled: false,
   LinuxDOClientId: '',
   LinuxDOClientSecret: '',
