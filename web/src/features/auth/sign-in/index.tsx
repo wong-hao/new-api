@@ -17,8 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, useSearch } from '@tanstack/react-router'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useOAuthLogin } from '@/features/auth/hooks/use-oauth-login'
 import { useStatus } from '@/hooks/use-status'
 
 import { AuthLayout } from '../auth-layout'
@@ -27,8 +29,24 @@ import { UserAuthForm } from './components/user-auth-form'
 
 export function SignIn() {
   const { t } = useTranslation()
-  const { redirect } = useSearch({ from: '/(auth)/sign-in' })
+  const { redirect, auto_cas: autoCAS } = useSearch({
+    from: '/(auth)/sign-in',
+  })
   const { status } = useStatus()
+  const { handleCASLogin } = useOAuthLogin(status, redirect)
+
+  // A deployment can point its landing page at `/sign-in?auto_cas=1` so a
+  // visitor continues into CAS without pressing the provider button. The
+  // route's beforeLoad has already resolved authentication, so this only runs
+  // for anonymous visitors, and the CAS flow below keeps its usual state token
+  // and callback storage.
+  const autoCASStarted = useRef(false)
+  useEffect(() => {
+    if (autoCAS !== true || autoCASStarted.current) return
+    if (!status?.cas_oauth || !status?.cas_login_url) return
+    autoCASStarted.current = true
+    void handleCASLogin()
+  }, [autoCAS, status, handleCASLogin])
 
   return (
     <AuthLayout>
