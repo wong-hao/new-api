@@ -87,9 +87,32 @@ function renderSignIn(entry: string) {
 
 describe('auto CAS sign-in', () => {
   it('starts CAS once when the sign-in page is reached with auto_cas=true', async () => {
+    handleCASLogin.mockResolvedValue(true)
     renderSignIn('/sign-in?auto_cas=true')
 
     await waitFor(() => expect(handleCASLogin).toHaveBeenCalledTimes(1))
+  })
+
+  it('keeps the sign-in form hidden while the CAS redirect starts', async () => {
+    handleCASLogin.mockReturnValue(new Promise(() => undefined))
+    renderSignIn('/sign-in?auto_cas=true')
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Redirecting to sign-in...'
+    )
+    expect(
+      screen.queryByRole('heading', { name: 'Sign in' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows the sign-in form when starting CAS fails', async () => {
+    handleCASLogin.mockResolvedValue(false)
+    renderSignIn('/sign-in?auto_cas=true')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in' })
+    ).toBeVisible()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('leaves a plain /sign-in visit manual', async () => {
@@ -97,5 +120,6 @@ describe('auto CAS sign-in', () => {
 
     await screen.findByRole('heading', { name: 'Sign in' })
     expect(handleCASLogin).not.toHaveBeenCalled()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 })

@@ -5425,6 +5425,7 @@
     "Redirecting to GitHub...": "GitHub にリダイレクトしています...",
     "Redirecting to payment page...": "支払いページにリダイレクト中...",
     "Redirecting to sign in in {{seconds}} seconds.": "{{seconds}} 秒後にログインページへ移動します。",
+    "Redirecting to sign-in...": "ログインページにリダイレクトしています...",
     "Redirects to {{model}}": "{{model}} にリダイレクト",
     "Reduces cache hit rate": "キャッシュヒット率が低下します",
     "Reduces repeated wording": "同じ表現の繰り返しを抑えます",

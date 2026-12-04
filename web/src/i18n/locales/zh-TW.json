@@ -5425,6 +5425,7 @@
     "Redirecting to GitHub...": "正在跳轉 GitHub...",
     "Redirecting to payment page...": "正在重新導向到支付頁面...",
     "Redirecting to sign in in {{seconds}} seconds.": "將在 {{seconds}} 秒後跳轉到登入頁。",
+    "Redirecting to sign-in...": "正在跳轉登入頁...",
     "Redirects to {{model}}": "重新導向至 {{model}}",
     "Reduces cache hit rate": "會降低快取命中率",
     "Reduces repeated wording": "減少重複措辭",
