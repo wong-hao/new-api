@@ -315,7 +315,9 @@ func TestCASSettingsDeriveEndpointsFromServerURL(t *testing.T) {
 	// The sign-in URL hands out the same service the validation will use, encoded
 	// as CAS expects to receive it.
 	assert.Equal(t, "https://cas.example.edu.cn/cas/login?service="+url.QueryEscape(casTestService), settings.SignInURL())
-	assert.Equal(t, "https://cas.example.edu.cn/cas/logout?service="+url.QueryEscape(casTestOrigin+"/sign-in"), settings.SingleLogoutURL())
+	// Single logout returns to the sign-in page with the marker that makes it
+	// continue into CAS, so the browser does not stop on the manual form.
+	assert.Equal(t, "https://cas.example.edu.cn/cas/logout?service="+url.QueryEscape(casTestOrigin+"/sign-in?auto_cas=true"), settings.SingleLogoutURL())
 }
 
 // The department attribute keeps a default because the switch beside it is what

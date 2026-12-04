@@ -173,13 +173,17 @@ func (s *CASSettings) SignInURL() string {
 // the user out of every application sharing that CAS session, so callers must
 // only send the browser here when the session being ended was established
 // through CAS.
+//
+// The service carries auto_cas=true so the page CAS returns to continues into
+// the CAS sign-in flow, matching a landing page that starts CAS on its own. A
+// plain /sign-in stays a manual sign-in page.
 func (s *CASSettings) SingleLogoutURL() string {
 	logoutURL := s.LogoutURL()
 	if logoutURL == "" {
 		return ""
 	}
 	values := url.Values{}
-	values.Set("service", serviceOrigin()+"/sign-in")
+	values.Set("service", serviceOrigin()+"/sign-in?auto_cas=true")
 	return logoutURL + "?" + values.Encode()
 }
 
