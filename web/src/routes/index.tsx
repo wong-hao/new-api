@@ -16,10 +16,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { Home } from '@/features/home'
+import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/')({
   component: Home,
+  beforeLoad: () => {
+    // 未登录访问首页时进入 CAS 入口。nginx 的根路径跳转会被前端路由绕过
+    // （例如 404 页的“返回主页”），所以同一规则要在路由层再执行一次，
+    // 避免公开首页被未登录访客看到。
+    if (!useAuthStore.getState().auth.user) {
+      throw redirect({ to: '/cas', replace: true })
+    }
+  },
 })
