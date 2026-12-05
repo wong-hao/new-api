@@ -154,9 +154,9 @@ export function useOAuthLogin(
     }
   }
 
-  // Returns true once the browser is on its way to CAS. Callers that start the
-  // flow without a click (the `auto_cas` sign-in entry) use the result to stop
-  // showing a redirect state and fall back to the manual form.
+  // Returns true once the browser is on its way to CAS. The `/cas` entry starts
+  // the flow without a click and uses the result to fall back to `/log-in` when
+  // the browser could not be sent to the CAS server.
   const handleCASLogin = async (): Promise<boolean> => {
     if (!status?.cas_login_url) return false
 

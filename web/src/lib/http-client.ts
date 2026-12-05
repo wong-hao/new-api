@@ -77,9 +77,9 @@ api.get = ((url: string, config: ApiRequestConfig = {}) => {
 function redirectToSignIn(): void {
   if (
     typeof window !== 'undefined' &&
-    window.location.pathname !== '/sign-in'
+    window.location.pathname !== '/log-in'
   ) {
-    window.location.replace('/sign-in')
+    window.location.replace('/log-in')
   }
 }
 

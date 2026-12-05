@@ -44,7 +44,7 @@ export const Route = createFileRoute('/rankings/')({
       const { auth } = useAuthStore.getState()
       if (!auth.user) {
         throw redirect({
-          to: '/sign-in',
+          to: '/log-in',
           search: { redirect: location.href },
         })
       }

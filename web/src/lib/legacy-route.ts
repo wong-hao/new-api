@@ -72,8 +72,10 @@ export function resolveLegacyRoute(rawHref: string): string | null {
   }
 
   const pathname = normalizeLegacyPath(source.pathname)
-  if (pathname === '/login') {
-    return buildTargetHref('/sign-in', source)
+  // Both the legacy console login address and the previous sign-in address
+  // lead to the account/password page, so an old bookmark keeps working.
+  if (pathname === '/login' || pathname === '/sign-in') {
+    return buildTargetHref('/log-in', source)
   }
   if (pathname === '/forbidden') {
     return buildTargetHref('/403', source)

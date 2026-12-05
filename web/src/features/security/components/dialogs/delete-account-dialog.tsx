@@ -72,7 +72,7 @@ export function DeleteAccountDialog(props: DeleteAccountDialogProps) {
     toast.success(t('Account deleted successfully'))
     props.onOpenChange(false)
     clearAuthentication()
-    navigate({ to: '/sign-in' })
+    navigate({ to: '/log-in' })
   }
 
   return (

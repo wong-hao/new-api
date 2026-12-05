@@ -108,7 +108,7 @@ export function useAuthRedirect() {
    * Redirect to login page
    */
   const redirectToLogin = useCallback(() => {
-    void navigate({ to: '/sign-in', replace: true })
+    void navigate({ to: '/log-in', replace: true })
   }, [navigate])
 
   /**

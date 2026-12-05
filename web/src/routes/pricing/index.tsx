@@ -47,7 +47,7 @@ export const Route = createFileRoute('/pricing/')({
       const { auth } = useAuthStore.getState()
       if (!auth.user) {
         throw redirect({
-          to: '/sign-in',
+          to: '/log-in',
           search: { redirect: location.href },
         })
       }

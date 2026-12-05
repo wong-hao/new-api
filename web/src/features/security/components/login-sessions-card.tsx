@@ -90,7 +90,7 @@ export function LoginSessionsCard() {
       setRevokeTarget(null)
       if (revokedCurrent) {
         clearAuthenticatedClientState(queryClient)
-        void navigate({ to: '/sign-in', replace: true })
+        void navigate({ to: '/log-in', replace: true })
         return
       }
       toast.success(t('Session signed out'))

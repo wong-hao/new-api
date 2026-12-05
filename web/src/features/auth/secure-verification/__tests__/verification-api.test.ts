@@ -271,7 +271,7 @@ it.each([true, false])(
 it.each(['proof', 'flow'] as const)(
   'never replays a %s request after a 401 response',
   async (kind) => {
-    window.history.replaceState(null, '', '/sign-in')
+    window.history.replaceState(null, '', '/log-in')
     useAuthStore.getState().auth.setBundle(sessionBundle)
     const refresh = mockRefreshResponse(sessionBundle)
     const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => {

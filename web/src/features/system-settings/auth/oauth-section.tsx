@@ -929,7 +929,7 @@ export function OAuthSection(props: OAuthSectionProps) {
                       </FormControl>
                       <FormDescription>
                         {t(
-                          'Shown on the sign-in button. Leave empty to use CAS.'
+                          'Shown as the name of the CAS sign-in method. Leave empty to use CAS.'
                         )}
                       </FormDescription>
                       <FormMessage />
@@ -1001,7 +1001,9 @@ export function OAuthSection(props: OAuthSectionProps) {
                   render={({ field }) => (
                     <SettingsSwitchItem>
                       <SettingsSwitchContent>
-                        <FormLabel>{t('Group accounts by department')}</FormLabel>
+                        <FormLabel>
+                          {t('Group accounts by department')}
+                        </FormLabel>
                         <FormDescription>
                           {t(
                             "Sets the account's group to the department this CAS asserts, on every sign-in. This replaces a group set by hand."
@@ -1053,10 +1055,12 @@ export function OAuthSection(props: OAuthSectionProps) {
                   render={({ field }) => (
                     <SettingsSwitchItem>
                       <SettingsSwitchContent>
-                        <FormLabel>{t('Claim existing accounts by principal')}</FormLabel>
+                        <FormLabel>
+                          {t('Claim existing accounts by principal')}
+                        </FormLabel>
                         <FormDescription>
                           {t(
-                            "Binds a first CAS sign-in to the existing account whose username equals the CAS principal, instead of creating a new account. Requires registration to be disabled, so only the campus can create accounts."
+                            'Binds a first CAS sign-in to the existing account whose username equals the CAS principal, instead of creating a new account. Requires registration to be disabled, so only the campus can create accounts.'
                           )}
                         </FormDescription>
                       </SettingsSwitchContent>

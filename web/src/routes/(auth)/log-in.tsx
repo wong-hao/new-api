@@ -26,12 +26,9 @@ import { useAuthStore } from '@/stores/auth-store'
 
 const searchSchema = z.object({
   redirect: z.string().optional(),
-  // `auto_cas=true` is set by a deployment whose landing page redirects here,
-  // so the sign-in page starts CAS on its own. A plain `/sign-in` stays manual.
-  auto_cas: z.boolean().optional(),
 })
 
-export const Route = createFileRoute('/(auth)/sign-in')({
+export const Route = createFileRoute('/(auth)/log-in')({
   component: SignIn,
   validateSearch: searchSchema,
   beforeLoad: async ({ search }) => {

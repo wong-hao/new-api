@@ -222,7 +222,7 @@ function OAuthCallback() {
 
     if (!code && !search.error) {
       toast.error(i18next.t('Missing code'))
-      safeNavigate('/sign-in', '/sign-in')
+      safeNavigate('/log-in', '/log-in')
       return
     }
 
@@ -279,7 +279,7 @@ function OAuthCallback() {
       // A rejected exchange leaves this flow unusable, so the stored state goes
       // with it and the user starts a new one.
       clearOAuthCallbackState(provider)
-      safeNavigate('/sign-in', '/sign-in')
+      safeNavigate('/log-in', '/log-in')
     })()
     return () => {
       active = false
