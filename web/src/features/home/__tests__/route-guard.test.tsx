@@ -41,8 +41,13 @@ function createTestRouter() {
     path: '/cas',
     component: () => <div>CAS entry</div>,
   })
+  const dashboardRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/dashboard',
+    component: () => <div>Dashboard</div>,
+  })
   return createRouter({
-    routeTree: rootRoute.addChildren([homeRoute, casRoute]),
+    routeTree: rootRoute.addChildren([homeRoute, casRoute, dashboardRoute]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
 }
@@ -60,7 +65,7 @@ describe('home route guard', () => {
     expect(router.state.location.pathname).toBe('/cas')
   })
 
-  it('shows the home page to a signed-in user', async () => {
+  it('sends a signed-in user to the dashboard instead of the home page', async () => {
     useAuthStore
       .getState()
       .auth.setUser({ id: 1, username: 'student', role: 1 })
@@ -68,6 +73,6 @@ describe('home route guard', () => {
 
     await act(() => router.load())
 
-    expect(router.state.location.pathname).toBe('/')
+    expect(router.state.location.pathname).toBe('/dashboard')
   })
 })
