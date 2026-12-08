@@ -154,8 +154,11 @@ export function useOAuthLogin(
     }
   }
 
-  const handleCASLogin = async () => {
-    if (!status?.cas_login_url) return
+  // Returns true once the browser is on its way to CAS. The `/cas` entry starts
+  // the flow without a click and uses the result to fall back to `/log-in` when
+  // the browser could not be sent to the CAS server.
+  const handleCASLogin = async (): Promise<boolean> => {
+    if (!status?.cas_login_url) return false
 
     setIsLoading(true)
     try {
@@ -169,10 +172,12 @@ export function useOAuthLogin(
       // The backend builds the sign-in URL, service included, so the service
       // identifier registered with CAS is the one it also validates against.
       window.open(status.cas_login_url, '_self')
+      return true
     } catch (error) {
       handleServerError(
         AuthOperationError.from(error, t('Failed to start CAS login'))
       )
+      return false
     } finally {
       setIsLoading(false)
     }

@@ -187,7 +187,7 @@ it.each(['2fa', 'passkey'])(
     expect(remove).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Verify' }))
     await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith({ to: '/sign-in' })
+      expect(navigate).toHaveBeenCalledWith({ to: '/log-in' })
     )
     expect(remove).toHaveBeenCalledExactlyOnceWith(
       '/api/user/self',

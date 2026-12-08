@@ -34,7 +34,7 @@ export const Route = createFileRoute('/_authenticated')({
 
     if (!auth.user || !auth.accessToken) {
       throw redirect({
-        to: '/sign-in',
+        to: '/log-in',
         search: { redirect: location.href },
       })
     }

@@ -169,17 +169,21 @@ func (s *CASSettings) SignInURL() string {
 }
 
 // SingleLogoutURL is the endpoint that ends the CAS single sign-on session and
-// returns the browser to this application's sign-in page. Following it signs
-// the user out of every application sharing that CAS session, so callers must
-// only send the browser here when the session being ended was established
-// through CAS.
+// returns the browser to this application's CAS entry. Following it signs the
+// user out of every application sharing that CAS session, so callers must only
+// send the browser here when the session being ended was established through
+// CAS.
+//
+// The service is the CAS entry, which starts the sign-in flow again, so the
+// browser does not stop on the manual account/password page after a CAS
+// sign-out.
 func (s *CASSettings) SingleLogoutURL() string {
 	logoutURL := s.LogoutURL()
 	if logoutURL == "" {
 		return ""
 	}
 	values := url.Values{}
-	values.Set("service", serviceOrigin()+"/sign-in")
+	values.Set("service", serviceOrigin()+"/cas")
 	return logoutURL + "?" + values.Encode()
 }
 

@@ -89,7 +89,7 @@ function renderLoginVerification(
     }),
     createRoute({
       getParentRoute: () => root,
-      path: '/sign-in',
+      path: '/log-in',
       component: () => <div>Sign-in page</div>,
     }),
     createRoute({
@@ -209,7 +209,7 @@ it('cancels verification with Escape and returns to sign-in without authenticati
   const user = userEvent.setup()
   await screen.findByLabelText('Authenticator code or backup code')
   await user.keyboard('{Escape}')
-  await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/log-in'))
   expect(post).not.toHaveBeenCalled()
   expect(useAuthStore.getState().auth.user).toBeNull()
   expect(useAuthStore.getState().auth.pendingLoginVerification).toBeNull()
@@ -229,7 +229,7 @@ it.each(['unmount', 'account switch'] as const)(
     await user.click(screen.getByRole('button', { name: 'Verify' }))
     await act(async () => {
       if (change === 'unmount') {
-        await router.navigate({ to: '/sign-in' })
+        await router.navigate({ to: '/log-in' })
       } else {
         useAuthStore.getState().auth.setBundle({
           ...bundle,
@@ -253,7 +253,7 @@ it.each(['unmount', 'account switch'] as const)(
 it('requires a new sign-in when the verification page has no in-memory challenge', async () => {
   const post = vi.spyOn(api, 'post')
   const { router } = renderLoginVerification(false)
-  await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/log-in'))
   expect(post).not.toHaveBeenCalled()
 })
 

@@ -280,7 +280,7 @@ it('handles circular error causes and prioritizes translated stable error codes'
 it.each([200, 401])(
   'refreshes a 401 through the real auth client and only reports a terminal failure (refresh HTTP %i)',
   async (refreshStatus) => {
-    window.history.replaceState({}, '', '/sign-in')
+    window.history.replaceState({}, '', '/log-in')
     const original: AuthBundle = {
       access_token: 'expired-access',
       token_type: 'Bearer',

@@ -60,7 +60,7 @@ export function SignOutDialog({ open, onOpenChange }: SignOutDialogProps) {
         window.location.href = ssoLogoutUrl
         return
       }
-      void navigate({ to: '/sign-in', replace: true })
+      void navigate({ to: '/log-in', replace: true })
     } catch (error: unknown) {
       handleServerError(error, t('Failed to sign out session'))
     } finally {
