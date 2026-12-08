@@ -435,6 +435,23 @@ func TestAdminUserCASPrincipalBinding(t *testing.T) {
 		assert.Equal(t, "70202501661", stored.CasId)
 	})
 
+	t.Run("an existing binding can be corrected with a proof", func(t *testing.T) {
+		_, identity, target := setupAdminUserTest(t)
+		require.NoError(t, model.DB.Model(target).Update("cas_id", "typo-123").Error)
+		proof := issueSecurityEnrollmentProof(t, identity, service.VerificationOperation{
+			Scope:   service.VerificationScopeAdminUserUpdate,
+			Context: []byte(fmt.Sprintf(`{"user_id":%d}`, target.Id)),
+		}, service.VerificationMethodPassword)
+		response := adminUserRequest(http.MethodPut, "/api/user/",
+			fmt.Sprintf(`{"id":%d,"username":"managed-user","display_name":"Managed","group":"default","cas_id":"70202501661"}`, target.Id),
+			proof, identity, common.RoleAdminUser, nil, UpdateUser)
+		body := decodeSecurityEnrollmentResponse(t, response)
+		require.True(t, body.Success, body.Message)
+		stored, err := model.GetUserById(target.Id, false)
+		require.NoError(t, err)
+		assert.Equal(t, "70202501661", stored.CasId)
+	})
+
 	t.Run("a principal another account holds is refused on update", func(t *testing.T) {
 		_, identity, target := setupAdminUserTest(t)
 		holder := &model.User{Username: "cas-holder", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1, AffCode: "cas-holder", CasId: "70202501661"}

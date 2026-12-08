@@ -1474,10 +1474,11 @@ func TestAdminEditUserCASPrincipal(t *testing.T) {
 		accountCasID string
 		otherCasID   string
 		wantCasID    string
-		wantBound    bool
+		wantErr      bool
 	}{
-		{name: "a free principal is written", otherCasID: "unrelated", wantCasID: "70202501661", wantBound: true},
-		{name: "a principal another account holds is refused", otherCasID: "70202501661", wantCasID: "70202501661"},
+		{name: "a free principal is written", otherCasID: "unrelated", wantCasID: "70202501661"},
+		{name: "an existing binding can be corrected", accountCasID: "typo-123", wantCasID: "70202501661"},
+		{name: "a principal another account holds is refused", otherCasID: "70202501661", wantCasID: "70202501661", wantErr: true},
 		{name: "clearing the binding always succeeds", accountCasID: "70202501661", wantCasID: ""},
 	}
 	for _, test := range tests {
@@ -1506,22 +1507,16 @@ func TestAdminEditUserCASPrincipal(t *testing.T) {
 
 			var reloaded model.User
 			require.NoError(t, db.First(&reloaded, user.Id).Error)
-			if test.wantBound {
-				require.NoError(t, err)
-				assert.Equal(t, test.wantCasID, reloaded.CasId)
+			if test.wantErr {
+				require.ErrorIs(t, err, model.ErrExternalIdentityAlreadyClaimed)
+				assert.Equal(t, test.accountCasID, reloaded.CasId)
+				var holderReloaded model.User
+				require.NoError(t, db.First(&holderReloaded, holder.Id).Error)
+				assert.Equal(t, test.otherCasID, holderReloaded.CasId)
 				return
 			}
-			// A refused save reports the conflict; a clearing
-			// write lands whatever the wanted value is.
-			if test.accountCasID != "" && test.wantCasID == "" {
-				require.NoError(t, err)
-				return
-			}
-			assert.Equal(t, test.accountCasID, reloaded.CasId)
-			require.ErrorIs(t, err, model.ErrExternalIdentityAlreadyClaimed)
-			var holderReloaded model.User
-			require.NoError(t, db.First(&holderReloaded, holder.Id).Error)
-			assert.Equal(t, test.otherCasID, holderReloaded.CasId)
+			require.NoError(t, err)
+			assert.Equal(t, test.wantCasID, reloaded.CasId)
 		})
 	}
 }

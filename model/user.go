@@ -930,12 +930,12 @@ func EnsureCASIDAvailableWithTx(tx *gorm.DB, casID string, excludeUserID int) er
 	return nil
 }
 
-// ClaimCASIDWithTx writes an administrator-provided CAS principal onto
-// one account whose binding is still empty, refusing a value another
-// account already holds. The guarded update rejects the write if the
-// account got a binding in between. Clearing the binding (empty value)
-// needs no ownership check and always succeeds.
-func ClaimCASIDWithTx(tx *gorm.DB, userID int, casID string) error {
+// SetCASIDWithTx writes an administrator-provided CAS principal onto one
+// account, allowing a typo the administrator is correcting, while refusing
+// a value another account holds. Clearing the binding (empty value) always
+// succeeds. After the write a locking read proves single ownership even when
+// two saves of one principal run concurrently; the loser rolls back.
+func SetCASIDWithTx(tx *gorm.DB, userID int, casID string) error {
 	casID = strings.TrimSpace(casID)
 	if casID == "" {
 		return tx.Model(&User{}).Where("id = ?", userID).Update("cas_id", "").Error
@@ -943,13 +943,17 @@ func ClaimCASIDWithTx(tx *gorm.DB, userID int, casID string) error {
 	if err := EnsureCASIDAvailableWithTx(tx, casID, userID); err != nil {
 		return err
 	}
-	result := tx.Model(&User{}).
-		Where("id = ? AND (cas_id = ? OR cas_id IS NULL)", userID, "").
-		Update("cas_id", casID)
-	if result.Error != nil {
-		return result.Error
+	if err := tx.Model(&User{}).Where("id = ?", userID).Update("cas_id", casID).Error; err != nil {
+		return err
 	}
-	if result.RowsAffected != 1 {
+	var owners []int
+	if err := lockForUpdate(tx).Model(&User{}).
+		Select("id").
+		Where("cas_id = ?", casID).
+		Find(&owners).Error; err != nil {
+		return err
+	}
+	if len(owners) != 1 {
 		return ErrExternalIdentityAlreadyClaimed
 	}
 	return nil
@@ -979,11 +983,11 @@ func (user *User) EditWithTx(tx *gorm.DB, updatePassword bool) error {
 	if err = tx.First(&current, user.Id).Error; err != nil {
 		return err
 	}
-	// The CAS principal travels through its own guarded write, so a
-	// value another account holds is refused instead of silently
-	// duplicated by the plain update below.
+	// The CAS principal travels through its own write, so a value
+	// another account holds is refused instead of silently duplicated
+	// by the plain update below.
 	if newUser.CasId != current.CasId {
-		if err := ClaimCASIDWithTx(tx, user.Id, newUser.CasId); err != nil {
+		if err := SetCASIDWithTx(tx, user.Id, newUser.CasId); err != nil {
 			return err
 		}
 	}

@@ -730,6 +730,12 @@ func UpdateUser(c *gin.Context) {
 		authzTouched = touched
 		return err
 	}); err != nil {
+		// The web console translates this key; the raw sentinel
+		// names a database state, not something an administrator can act on.
+		if errors.Is(err, model.ErrExternalIdentityAlreadyClaimed) {
+			common.ApiErrorT(c, "This external account is already bound.")
+			return
+		}
 		common.ApiError(c, err)
 		return
 	}
@@ -1084,6 +1090,10 @@ func CreateUser(c *gin.Context) {
 		authzTouched = touched
 		return err
 	}); err != nil {
+		if errors.Is(err, model.ErrExternalIdentityAlreadyClaimed) {
+			common.ApiErrorT(c, "This external account is already bound.")
+			return
+		}
 		common.ApiError(c, err)
 		return
 	}
