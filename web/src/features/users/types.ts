@@ -126,6 +126,7 @@ export interface UserFormData {
   quota?: number // Only used when updating user
   group?: string // Only used when updating user
   remark?: string // Only used when updating user
+  cas_id?: string // CAS principal; only used when updating user
   admin_permissions?: AdminPermissionMatrix
 }
 

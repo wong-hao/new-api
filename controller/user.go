@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -651,9 +652,21 @@ func GetUserModels(c *gin.Context) {
 }
 
 func UpdateUser(c *gin.Context) {
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
+	// The raw map distinguishes an absent cas_id (a client that never
+	// knew the field) from an explicit clear, so an ordinary profile
+	// update cannot silently unbind an account.
+	var rawKeys map[string]any
+	if err := common.Unmarshal(body, &rawKeys); err != nil {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
 	var updatedUser model.User
-	err := common.DecodeJson(c.Request.Body, &updatedUser)
-	if err != nil || updatedUser.Id == 0 {
+	if err := common.Unmarshal(body, &updatedUser); err != nil || updatedUser.Id == 0 {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
@@ -682,13 +695,21 @@ func UpdateUser(c *gin.Context) {
 		return
 	}
 	updatePassword := updatedUser.Password != ""
+	// Writing a CAS principal by hand changes who can sign in to
+	// this account without a password, the same class of change as
+	// a password reset, so it needs the same step-up proof. A body
+	// without the key leaves the existing binding alone.
+	if _, provided := rawKeys["cas_id"]; !provided {
+		updatedUser.CasId = originUser.CasId
+	}
+	casIDTouched := updatedUser.CasId != originUser.CasId
 	auditParams := map[string]any{
 		"username": originUser.Username,
 		"id":       updatedUser.Id,
 	}
 	// Resetting a password or rewriting the admin permission matrix changes what
 	// the managed account can do or who can sign in to it.
-	if updatePassword || updatedUser.AdminPermissions != nil {
+	if updatePassword || updatedUser.AdminPermissions != nil || casIDTouched {
 		authorization := requireAdminUserProof(c, service.VerificationScopeAdminUserUpdate, service.AdminUserContext{UserID: updatedUser.Id})
 		if authorization == nil {
 			return
@@ -696,6 +717,9 @@ func UpdateUser(c *gin.Context) {
 		auditParams["verification_method"] = authorization.Method
 		auditParams["password_reset"] = updatePassword
 		auditParams["admin_permissions_updated"] = updatedUser.AdminPermissions != nil
+	}
+	if casIDTouched {
+		auditParams["cas_id_updated"] = updatedUser.CasId != ""
 	}
 	authzTouched := false
 	if err := model.DB.Transaction(func(tx *gorm.DB) error {
@@ -1023,6 +1047,13 @@ func CreateUser(c *gin.Context) {
 		return
 	}
 	auditParams := map[string]any{"role": user.Role}
+	// The principal pre-binds a brand-new account, so it is part of
+	// the creation decision rather than a change to existing access.
+	// Its single ownership is enforced by the guarded write below.
+	casID := strings.TrimSpace(user.CasId)
+	if casID != "" {
+		auditParams["cas_id_updated"] = true
+	}
 	// Creating an administrator grants privilege just like promoting one.
 	if user.Role >= common.RoleAdminUser {
 		authorization := requireAdminUserProof(c, service.VerificationScopeAdminUserCreate, service.AdminUserCreateContext{Role: user.Role})
@@ -1037,9 +1068,15 @@ func CreateUser(c *gin.Context) {
 		Password:    user.Password,
 		DisplayName: user.DisplayName,
 		Role:        user.Role, // 保持管理员设置的角色
+		CasId:       casID,
 	}
 	authzTouched := false
 	if err := model.DB.Transaction(func(tx *gorm.DB) error {
+		// The principal must stay single-owner; insertion carries the
+		// value, so availability is checked before the write.
+		if err := model.EnsureCASIDAvailableWithTx(tx, cleanUser.CasId, 0); err != nil {
+			return err
+		}
 		if err := cleanUser.InsertWithTx(tx, 0); err != nil {
 			return err
 		}

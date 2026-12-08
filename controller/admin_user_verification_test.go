@@ -115,6 +115,17 @@ func TestAdminUserRiskOperationsRequireProofBeforeMutation(t *testing.T) {
 			},
 		},
 		{
+			name: "cas principal binding", method: http.MethodPut, path: "/api/user/", handler: UpdateUser,
+			body: func(target *model.User) string {
+				return fmt.Sprintf(`{"id":%d,"username":"managed-user","display_name":"Managed","cas_id":"70202501661"}`, target.Id)
+			},
+			unchanged: func(t *testing.T, target *model.User) {
+				stored, err := model.GetUserById(target.Id, false)
+				require.NoError(t, err)
+				assert.Equal(t, "", stored.CasId)
+			},
+		},
+		{
 			name: "create administrator", method: http.MethodPost, path: "/api/user/", handler: CreateUser,
 			body: func(*model.User) string { return `{"username":"new-admin","password":"admin-password-1","role":10}` },
 			unchanged: func(t *testing.T, _ *model.User) {
@@ -385,5 +396,83 @@ func TestAdminUserVerificationPolicy(t *testing.T) {
 		var flows int64
 		require.NoError(t, model.DB.Model(&model.AuthFlow{}).Count(&flows).Error)
 		assert.Zero(t, flows)
+	})
+}
+
+// TestAdminUserCASPrincipalBinding covers the administrator CAS principal
+// field: an ordinary update that omits the key keeps the existing binding,
+// an explicit change needs the same step-up proof as a password reset, the
+// create path pre-binds a fresh account, and a principal another account
+// holds is refused on both paths.
+func TestAdminUserCASPrincipalBinding(t *testing.T) {
+	t.Run("an update without the key keeps the binding", func(t *testing.T) {
+		_, identity, target := setupAdminUserTest(t)
+		require.NoError(t, model.DB.Model(target).Update("cas_id", "70202501661").Error)
+		response := adminUserRequest(http.MethodPut, "/api/user/",
+			fmt.Sprintf(`{"id":%d,"username":"managed-user","display_name":"Renamed","group":"default"}`, target.Id),
+			"", identity, common.RoleAdminUser, nil, UpdateUser)
+		body := decodeSecurityEnrollmentResponse(t, response)
+		require.True(t, body.Success, body.Message)
+		stored, err := model.GetUserById(target.Id, false)
+		require.NoError(t, err)
+		assert.Equal(t, "70202501661", stored.CasId)
+		assert.Equal(t, "Renamed", stored.DisplayName)
+	})
+
+	t.Run("an explicit change with a proof binds the principal", func(t *testing.T) {
+		_, identity, target := setupAdminUserTest(t)
+		proof := issueSecurityEnrollmentProof(t, identity, service.VerificationOperation{
+			Scope:   service.VerificationScopeAdminUserUpdate,
+			Context: []byte(fmt.Sprintf(`{"user_id":%d}`, target.Id)),
+		}, service.VerificationMethodPassword)
+		response := adminUserRequest(http.MethodPut, "/api/user/",
+			fmt.Sprintf(`{"id":%d,"username":"managed-user","display_name":"Managed","group":"default","cas_id":"70202501661"}`, target.Id),
+			proof, identity, common.RoleAdminUser, nil, UpdateUser)
+		body := decodeSecurityEnrollmentResponse(t, response)
+		require.True(t, body.Success, body.Message)
+		stored, err := model.GetUserById(target.Id, false)
+		require.NoError(t, err)
+		assert.Equal(t, "70202501661", stored.CasId)
+	})
+
+	t.Run("a principal another account holds is refused on update", func(t *testing.T) {
+		_, identity, target := setupAdminUserTest(t)
+		holder := &model.User{Username: "cas-holder", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1, AffCode: "cas-holder", CasId: "70202501661"}
+		require.NoError(t, model.DB.Create(holder).Error)
+		proof := issueSecurityEnrollmentProof(t, identity, service.VerificationOperation{
+			Scope:   service.VerificationScopeAdminUserUpdate,
+			Context: []byte(fmt.Sprintf(`{"user_id":%d}`, target.Id)),
+		}, service.VerificationMethodPassword)
+		response := adminUserRequest(http.MethodPut, "/api/user/",
+			fmt.Sprintf(`{"id":%d,"username":"managed-user","display_name":"Managed","group":"default","cas_id":"70202501661"}`, target.Id),
+			proof, identity, common.RoleAdminUser, nil, UpdateUser)
+		assert.False(t, decodeSecurityEnrollmentResponse(t, response).Success)
+		stored, err := model.GetUserById(target.Id, false)
+		require.NoError(t, err)
+		assert.Equal(t, "", stored.CasId)
+	})
+
+	t.Run("creating with a principal binds it", func(t *testing.T) {
+		_, identity, _ := setupAdminUserTest(t)
+		response := adminUserRequest(http.MethodPost, "/api/user/",
+			`{"username":"new-member","password":"member-password-1","role":1,"cas_id":"70202501699"}`,
+			"", identity, common.RoleAdminUser, nil, CreateUser)
+		body := decodeSecurityEnrollmentResponse(t, response)
+		require.True(t, body.Success, body.Message)
+		var created model.User
+		require.NoError(t, model.DB.Where("username = ?", "new-member").First(&created).Error)
+		assert.Equal(t, "70202501699", created.CasId)
+	})
+
+	t.Run("creating with a taken principal is refused", func(t *testing.T) {
+		_, identity, target := setupAdminUserTest(t)
+		require.NoError(t, model.DB.Model(target).Update("cas_id", "70202501699").Error)
+		response := adminUserRequest(http.MethodPost, "/api/user/",
+			`{"username":"new-member","password":"member-password-1","role":1,"cas_id":"70202501699"}`,
+			"", identity, common.RoleAdminUser, nil, CreateUser)
+		assert.False(t, decodeSecurityEnrollmentResponse(t, response).Success)
+		var count int64
+		require.NoError(t, model.DB.Model(&model.User{}).Where("username = ?", "new-member").Count(&count).Error)
+		assert.Zero(t, count)
 	})
 }

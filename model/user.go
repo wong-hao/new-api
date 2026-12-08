@@ -908,6 +908,53 @@ func (user *User) Edit(updatePassword bool) error {
 	return nil
 }
 
+// EnsureCASIDAvailableWithTx reports whether a CAS principal is free
+// for the given account. The read locks the matching rows on MySQL so
+// two concurrent writers of one principal serialize instead of both
+// passing the check.
+func EnsureCASIDAvailableWithTx(tx *gorm.DB, casID string, excludeUserID int) error {
+	casID = strings.TrimSpace(casID)
+	if casID == "" {
+		return nil
+	}
+	var ownedIDs []int
+	if err := lockForUpdate(tx).Model(&User{}).
+		Select("id").
+		Where("cas_id = ? AND id <> ?", casID, excludeUserID).
+		Find(&ownedIDs).Error; err != nil {
+		return err
+	}
+	if len(ownedIDs) > 0 {
+		return ErrExternalIdentityAlreadyClaimed
+	}
+	return nil
+}
+
+// ClaimCASIDWithTx writes an administrator-provided CAS principal onto
+// one account whose binding is still empty, refusing a value another
+// account already holds. The guarded update rejects the write if the
+// account got a binding in between. Clearing the binding (empty value)
+// needs no ownership check and always succeeds.
+func ClaimCASIDWithTx(tx *gorm.DB, userID int, casID string) error {
+	casID = strings.TrimSpace(casID)
+	if casID == "" {
+		return tx.Model(&User{}).Where("id = ?", userID).Update("cas_id", "").Error
+	}
+	if err := EnsureCASIDAvailableWithTx(tx, casID, userID); err != nil {
+		return err
+	}
+	result := tx.Model(&User{}).
+		Where("id = ? AND (cas_id = ? OR cas_id IS NULL)", userID, "").
+		Update("cas_id", casID)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrExternalIdentityAlreadyClaimed
+	}
+	return nil
+}
+
 func (user *User) EditWithTx(tx *gorm.DB, updatePassword bool) error {
 	var err error
 	if updatePassword {
@@ -931,6 +978,14 @@ func (user *User) EditWithTx(tx *gorm.DB, updatePassword bool) error {
 	current := User{}
 	if err = tx.First(&current, user.Id).Error; err != nil {
 		return err
+	}
+	// The CAS principal travels through its own guarded write, so a
+	// value another account holds is refused instead of silently
+	// duplicated by the plain update below.
+	if newUser.CasId != current.CasId {
+		if err := ClaimCASIDWithTx(tx, user.Id, newUser.CasId); err != nil {
+			return err
+		}
 	}
 	authChanged := (updatePassword && current.Password != newUser.Password) || current.Group != newUser.Group
 	if authChanged {

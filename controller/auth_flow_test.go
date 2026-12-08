@@ -1463,6 +1463,69 @@ func groupChangeAuditParams(t *testing.T) string {
 	return string(encoded)
 }
 
+// TestAdminEditUserCASPrincipal covers the administrator hand-binding
+// of a CAS principal through the user edit flow: a free principal is
+// written, a principal another account holds is refused, clearing
+// the binding needs no proof and always succeeds, and a refused
+// save leaves the existing binding untouched.
+func TestAdminEditUserCASPrincipal(t *testing.T) {
+	tests := []struct {
+		name         string
+		accountCasID string
+		otherCasID   string
+		wantCasID    string
+		wantBound    bool
+	}{
+		{name: "a free principal is written", otherCasID: "unrelated", wantCasID: "70202501661", wantBound: true},
+		{name: "a principal another account holds is refused", otherCasID: "70202501661", wantCasID: "70202501661"},
+		{name: "clearing the binding always succeeds", accountCasID: "70202501661", wantCasID: ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			db, dialect := openTaskDialectDatabase(t, &model.User{}, &model.AuditLog{})
+			oldDB, oldLogDB := model.DB, model.LOG_DB
+			oldMain, oldLog := common.MainDatabaseType(), common.LogDatabaseType()
+			model.DB, model.LOG_DB = db, db
+			common.SetDatabaseTypes(dialect, dialect)
+			t.Cleanup(func() {
+				model.DB, model.LOG_DB = oldDB, oldLogDB
+				common.SetDatabaseTypes(oldMain, oldLog)
+			})
+			holder := model.User{Username: "holder", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", AffCode: "holder", AuthVersion: 1, CasId: test.otherCasID}
+			require.NoError(t, db.Create(&holder).Error)
+			user := model.User{Username: "staff-member", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", AffCode: "staff", AuthVersion: 1, CasId: test.accountCasID}
+			require.NoError(t, db.Create(&user).Error)
+			previousRedis := common.RedisEnabled
+			common.RedisEnabled = false
+			t.Cleanup(func() { common.RedisEnabled = previousRedis })
+
+			edited := model.User{Id: user.Id, Username: user.Username, DisplayName: user.DisplayName, Group: user.Group, CasId: test.wantCasID}
+			err := model.DB.Transaction(func(tx *gorm.DB) error {
+				return edited.EditWithTx(tx, false)
+			})
+
+			var reloaded model.User
+			require.NoError(t, db.First(&reloaded, user.Id).Error)
+			if test.wantBound {
+				require.NoError(t, err)
+				assert.Equal(t, test.wantCasID, reloaded.CasId)
+				return
+			}
+			// A refused save reports the conflict; a clearing
+			// write lands whatever the wanted value is.
+			if test.accountCasID != "" && test.wantCasID == "" {
+				require.NoError(t, err)
+				return
+			}
+			assert.Equal(t, test.accountCasID, reloaded.CasId)
+			require.ErrorIs(t, err, model.ErrExternalIdentityAlreadyClaimed)
+			var holderReloaded model.User
+			require.NoError(t, db.First(&holderReloaded, holder.Id).Error)
+			assert.Equal(t, test.otherCasID, holderReloaded.CasId)
+		})
+	}
+}
+
 func TestOAuthRegistrationPersistsInviter(t *testing.T) {
 	db, dialect := openTaskDialectDatabase(t, &model.User{}, &model.Log{})
 	oldDB, oldLogDB := model.DB, model.LOG_DB

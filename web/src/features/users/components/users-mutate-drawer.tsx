@@ -169,6 +169,17 @@ export function UsersMutateDrawer({
 
   const currentQuotaRaw = form.watch('quota_dollars') || 0
   const selectedRole = form.watch('role')
+  const usernameValue = form.watch('username')
+  // A new account's CAS principal follows the username while the
+  // field is untouched, so the common case (username = principal)
+  // needs no extra input. A value the administrator typed is kept.
+  const casTouched = useRef(false)
+  useEffect(() => {
+    if (isUpdate || casTouched.current) return
+    form.setValue('cas_id', usernameValue || '', {
+      shouldDirty: false,
+    })
+  }, [isUpdate, usernameValue, form])
   const canEditAdminPermissions = currentUser?.role === ROLE.SUPER_ADMIN
   const targetIsAdmin = (selectedRole ?? currentRow?.role ?? 0) >= ROLE.ADMIN
 
@@ -203,11 +214,17 @@ export function UsersMutateDrawer({
       ) {
         delete payload.admin_permissions
       }
-      // Resetting a password, rewriting admin permissions, or creating an
-      // administrator changes who can sign in or what they may do.
+      // Resetting a password, rewriting admin permissions, creating an
+      // administrator, or hand-binding the CAS principal changes who
+      // can sign in or what they may do.
       let proofToken: string | undefined
       if (isUpdate && currentRow) {
-        if (payload.password || payload.admin_permissions) {
+        const casChanged =
+          (payload.cas_id || '') !== (currentRow.cas_id || '')
+        if (casChanged) {
+          delete payload.cas_id
+        }
+        if (payload.password || payload.admin_permissions || casChanged) {
           const proof = await requestVerification({
             scope: 'admin.user.update',
             context: { user_id: currentRow.id },
@@ -219,6 +236,9 @@ export function UsersMutateDrawer({
           })
           if (!proof) return
           proofToken = proof.proof_token
+          if (casChanged) {
+            payload.cas_id = data.cas_id?.trim() || ''
+          }
         }
       } else if ((payload.role ?? 0) >= ROLE.ADMIN) {
         const proof = await requestVerification({
@@ -422,6 +442,37 @@ export function UsersMutateDrawer({
                     </FormItem>
                   )}
                 />
+
+                {!isUpdate && (
+                  <FormField
+                    control={form.control}
+                    name='cas_id'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('CAS principal')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            value={field.value ?? ''}
+                            placeholder={t(
+                              'Leave empty to use username'
+                            )}
+                            onChange={(event) => {
+                              casTouched.current = true
+                              field.onChange(event.target.value)
+                            }}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t(
+                            'Pre-binds the campus CAS principal so the first CAS sign-in lands on this account. Empty follows the username.'
+                          )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
               </SideDrawerSection>
 
               {/* Group & Quota Settings (Update only) */}
@@ -576,7 +627,9 @@ export function UsersMutateDrawer({
                   </p>
 
                   <div className='flex flex-col gap-3'>
-                    {BINDING_FIELDS.map(({ key, label }) => (
+                    {BINDING_FIELDS.filter(
+                      ({ key }) => key !== 'cas_id'
+                    ).map(({ key, label }) => (
                       <div key={key}>
                         <Label className='text-muted-foreground text-xs'>
                           {t(label)}
@@ -591,6 +644,46 @@ export function UsersMutateDrawer({
                       </div>
                     ))}
                   </div>
+
+                  <FormField
+                    control={form.control}
+                    name='cas_id'
+                    render={({ field }) => {
+                      const changed =
+                        (field.value ?? '') !==
+                        (currentRow?.cas_id || '')
+                      const mismatched =
+                        !!field.value &&
+                        field.value.trim() !== form.watch('username')
+                      return (
+                        <FormItem>
+                          <FormLabel>{t('CAS principal')}</FormLabel>
+                          <FormControl>
+                            <Input
+                              {...field}
+                              value={field.value ?? ''}
+                              placeholder={t('Enter CAS principal')}
+                            />
+                          </FormControl>
+                          {mismatched && (
+                            <FormDescription className='text-amber-600 dark:text-amber-400'>
+                              {t(
+                                'The principal differs from the username. Only bind it when the campus confirmed this account.'
+                              )}
+                            </FormDescription>
+                          )}
+                          {changed && (
+                            <FormDescription>
+                              {t(
+                                'Changing this requires identity verification and decides who can sign in without a password.'
+                              )}
+                            </FormDescription>
+                          )}
+                          <FormMessage />
+                        </FormItem>
+                      )
+                    }}
+                  />
                 </SideDrawerSection>
               )}
             </form>
