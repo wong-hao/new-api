@@ -352,4 +352,7 @@ func TestCASProviderUsesItsOwnBindingColumn(t *testing.T) {
 	provider := &CASProvider{}
 	assert.Equal(t, "cas_id", provider.ProviderUserIDColumn())
 	assert.Equal(t, "cas_", provider.GetProviderPrefix())
+	// The campus issues the principal, so a first sign-in creates the account
+	// even while self-registration is closed.
+	assert.True(t, provider.AutoProvisionsAccounts())
 }

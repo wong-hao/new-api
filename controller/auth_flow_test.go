@@ -1129,7 +1129,9 @@ func TestOAuthBindIgnoresLegacyGitHubUsernames(t *testing.T) {
 // sign-in can carry: the CAS principal identifies the account, the provider opts
 // in to filling in a missing display name and email, and it asserts the
 // department of the account. claims reports whether the provider offers
-// claiming by principal, mirroring the real provider's settings switch.
+// claiming by principal, mirroring the real provider's settings switch, and
+// provisions reports whether a first sign-in may create the account while
+// self-registration is closed.
 type casProfileOAuthProvider struct {
 	authFlowTestOAuthProvider
 	principal   string
@@ -1138,6 +1140,7 @@ type casProfileOAuthProvider struct {
 	department  string
 	backfills   bool
 	claims      bool
+	provisions  bool
 }
 
 func (*casProfileOAuthProvider) GetName() string { return "CAS" }
@@ -1170,6 +1173,13 @@ func (provider *casProfileOAuthProvider) AssertedGroup(*oauth.OAuthToken) string
 // ClaimsPrincipalByUsername mirrors the provider's settings switch.
 func (provider *casProfileOAuthProvider) ClaimsPrincipalByUsername() bool {
 	return provider.claims
+}
+
+// AutoProvisionsAccounts mirrors the provider: its principal is issued by the
+// campus, so a first sign-in creates the account even while self-registration
+// is closed.
+func (provider *casProfileOAuthProvider) AutoProvisionsAccounts() bool {
+	return provider.provisions
 }
 
 // TestOAuthLoginFillsInMissingProviderProfileFields covers a sign-in that lands
@@ -1422,6 +1432,67 @@ func TestOAuthLoginClaimsAccountByPrincipal(t *testing.T) {
 				// prefix once the asserted username is taken.
 				assert.Contains(t, claimed.Username, "cas_", claimed.Username)
 			}
+		})
+	}
+}
+
+// TestOAuthLoginCreatesAccountWhileRegistrationClosed covers a first sign-in
+// with self-registration closed: a provider whose identity an institution
+// issues creates the account and signs in, while a provider that has not opted
+// in keeps the refusal.
+func TestOAuthLoginCreatesAccountWhileRegistrationClosed(t *testing.T) {
+	const principal = "70202501677"
+	tests := []struct {
+		name        string
+		provisions  bool
+		wantCreated bool
+	}{
+		{name: "an institutional provider creates the account", provisions: true, wantCreated: true},
+		{name: "a provider that has not opted in is refused"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupSecurityEnrollmentTest(t)
+			previousRegister := common.RegisterEnabled
+			common.RegisterEnabled = false
+			t.Cleanup(func() { common.RegisterEnabled = previousRegister })
+
+			const slug = "cas-auto-provision-test"
+			oauth.Register(slug, &casProfileOAuthProvider{principal: principal, provisions: test.provisions})
+			t.Cleanup(func() { oauth.Unregister(slug) })
+			token, _, err := model.CreateAuthFlow(model.AuthFlowCreate{
+				Purpose: model.AuthFlowPurposeOAuth, Provider: slug, Intent: model.AuthFlowIntentLogin,
+				Payload: `{}`, ExpiresAt: time.Now().Add(time.Minute),
+			})
+			require.NoError(t, err)
+			router := gin.New()
+			router.GET("/api/oauth/:provider", HandleOAuth)
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/oauth/"+slug+"?state="+token+"&code=service-ticket", nil))
+
+			var result struct {
+				Success bool   `json:"success"`
+				Message string `json:"message"`
+				Data    struct {
+					User struct {
+						Id int `json:"id"`
+					} `json:"user"`
+				} `json:"data"`
+			}
+			require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
+			if !test.wantCreated {
+				assert.False(t, result.Success)
+				assert.Contains(t, result.Message, "New user registration has been disabled")
+				assert.Zero(t, countUsersByCasID(t, principal))
+				assert.Empty(t, response.Header().Values("Set-Cookie"))
+				return
+			}
+			require.True(t, result.Success, response.Body.String())
+			var created model.User
+			require.NoError(t, model.DB.Where("cas_id = ?", principal).First(&created).Error)
+			assert.Equal(t, created.Id, result.Data.User.Id)
+			assert.Equal(t, principal, created.Username)
+			assert.NotEmpty(t, response.Header().Values("Set-Cookie"))
 		})
 	}
 }

@@ -42,10 +42,13 @@ type CASProvider struct{}
 
 // A CAS sign-in carries the campus directory's own record of the account, so it
 // takes part in filling in missing profile fields (see BackfillsMissingProfile)
-// and in naming the group the account belongs to (see AssertedGroup).
+// and in naming the group the account belongs to (see AssertedGroup). Its
+// principal is issued by the campus, so it also creates the account on a first
+// sign-in even while self-registration is closed.
 var (
 	_ ProfileBackfillProvider = (*CASProvider)(nil)
 	_ GroupAssignmentProvider = (*CASProvider)(nil)
+	_ AutoProvisionProvider   = (*CASProvider)(nil)
 )
 
 // CASValidation is the outcome of one successful CAS ticket validation,
@@ -291,6 +294,14 @@ func (p *CASProvider) AssertedGroup(token *OAuthToken) string {
 func (p *CASProvider) ClaimsPrincipalByUsername() bool {
 	settings := system_setting.GetCASSettings()
 	return settings.UsernameClaim && !common.RegisterEnabled
+}
+
+// AutoProvisionsAccounts reports that a first CAS sign-in creates the local
+// account even while self-registration is closed. The campus directory is what
+// decides who may authenticate, so every staff account does not have to be
+// pre-provisioned here before it can sign in for the first time.
+func (p *CASProvider) AutoProvisionsAccounts() bool {
+	return true
 }
 
 // ProviderUserIDColumn returns the users-table column storing this provider's user ID.

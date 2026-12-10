@@ -74,6 +74,19 @@ type GroupAssignmentProvider interface {
 	AssertedGroup(token *OAuthToken) string
 }
 
+// AutoProvisionProvider is implemented by providers whose identity an
+// institution issues rather than the account holder chooses. A first sign-in
+// through such a provider may create the local account even while
+// self-registration is closed: that switch governs the public sign-up form,
+// and the provider already decides who may authenticate. A provider whose
+// users choose their own accounts (GitHub, for example) must not implement it,
+// because anyone could then create an account while registration is closed.
+type AutoProvisionProvider interface {
+	// AutoProvisionsAccounts reports whether this provider's first sign-in
+	// still creates the account while self-registration is closed.
+	AutoProvisionsAccounts() bool
+}
+
 // PrincipalClaimProvider is implemented by providers whose principal
 // may name an account that was created ahead of the first sign-in —
 // a campus directory whose usernames an administrator pre-provisioned.

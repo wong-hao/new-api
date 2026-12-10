@@ -531,8 +531,15 @@ func findOrCreateOAuthUser(c *gin.Context, provider oauth.Provider, oauthUser *o
 		}
 	}
 
-	// User doesn't exist, create new user if registration is enabled
-	if !common.RegisterEnabled {
+	// User doesn't exist, create new user if registration is enabled. A closed
+	// self-registration still lets a provider whose identity an institution
+	// issues create the account: the switch governs the public sign-up form,
+	// while the provider decides who may authenticate.
+	autoProvisions := false
+	if provisioner, ok := provider.(oauth.AutoProvisionProvider); ok {
+		autoProvisions = provisioner.AutoProvisionsAccounts()
+	}
+	if !common.RegisterEnabled && !autoProvisions {
 		return nil, nil, &OAuthRegistrationDisabledError{}
 	}
 
