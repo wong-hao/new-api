@@ -205,7 +205,7 @@ func TestSecurityEnrollmentAccessTokenMethodPolicy(t *testing.T) {
 		disabledPasskey, oauth, wechat   bool
 		available                        bool
 	}{
-		{name: "password", method: "password", password: true, oauth: true, available: true},
+		{name: "password account with a linked provider", method: "oauth", password: true, oauth: true, available: true},
 		{name: "existing passkey", method: "passkey", password: true, passkey: true, available: true},
 		{name: "existing twofa", method: "2fa", password: true, passkey: true, twoFA: true, available: true},
 		{name: "locked twofa blocks fallback", method: "2fa", password: true, twoFA: true, locked: true},
@@ -262,7 +262,7 @@ func TestSecurityEnrollmentAccessTokenMethodPolicy(t *testing.T) {
 					assert.Equal(t, service.VerificationMethodOption{Method: "passkey", Available: true}, requirements.Methods[1])
 				}
 				if count == 2 && test.oauth {
-					assert.Equal(t, service.VerificationMethodOption{Method: service.VerificationMethodOAuth, Available: true}, requirements.Methods[1])
+					assert.Equal(t, service.VerificationMethodOption{Method: service.VerificationMethodPassword, Available: true}, requirements.Methods[1])
 				}
 				if test.wechat {
 					input := service.VerificationInput{Scope: scope, Method: "session"}

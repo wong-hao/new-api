@@ -344,12 +344,13 @@ func securityVerificationPolicy(scope string, state model.UserVerificationState)
 			// A local password does not rule out a linked institutional
 			// identity: an account provisioned with a password and a CAS
 			// principal may be used by someone who only ever signs in
-			// through CAS. Keep the password as the default, and offer the
-			// linked account as well; availability is resolved below.
+			// through CAS. Offer the linked account first, then the
+			// password; availability is resolved below and an unusable
+			// linked account is dropped.
+			methods = append(methods, VerificationMethodOAuth)
 			if state.HasPassword {
 				methods = append(methods, VerificationMethodPassword)
 			}
-			methods = append(methods, VerificationMethodOAuth)
 		}
 	default:
 		return nil, ErrProofScope
