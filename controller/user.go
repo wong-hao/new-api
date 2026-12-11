@@ -16,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	kitutil "github.com/QuantumNous/new-api/relaykit/relayconvert/kitutil"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/QuantumNous/new-api/setting"
@@ -657,19 +658,15 @@ func UpdateUser(c *gin.Context) {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
-	// The raw map distinguishes an absent cas_id (a client that never
-	// knew the field) from an explicit clear, so an ordinary profile
-	// update cannot silently unbind an account.
-	var rawKeys map[string]any
-	if err := common.Unmarshal(body, &rawKeys); err != nil {
-		common.ApiErrorT(c, "Invalid parameters")
-		return
-	}
 	var updatedUser model.User
 	if err := common.Unmarshal(body, &updatedUser); err != nil || updatedUser.Id == 0 {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
+	// An absent cas_id member (a client that never knew the field)
+	// is not an explicit clear, so an ordinary profile update
+	// cannot silently unbind an account.
+	providedCasID := kitutil.ObjectMember(body, "cas_id") != nil
 	updatedUser.Username = strings.TrimSpace(updatedUser.Username)
 	if updatedUser.Username == "" {
 		common.ApiErrorT(c, "Invalid parameters")
@@ -699,7 +696,7 @@ func UpdateUser(c *gin.Context) {
 	// this account without a password, the same class of change as
 	// a password reset, so it needs the same step-up proof. A body
 	// without the key leaves the existing binding alone.
-	if _, provided := rawKeys["cas_id"]; !provided {
+	if !providedCasID {
 		updatedUser.CasId = originUser.CasId
 	}
 	casIDTouched := updatedUser.CasId != originUser.CasId

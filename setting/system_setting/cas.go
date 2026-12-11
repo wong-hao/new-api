@@ -90,11 +90,12 @@ func (s *CASSettings) EffectiveGroupAttribute() string {
 	return "deptName"
 }
 
-// BaseURL returns the trimmed CAS context root, or "" when it is unusable.
-// A value that is not an absolute http(s) URL is rejected here rather than at
-// request time, so a misconfigured server is treated as "not configured".
-func (s *CASSettings) BaseURL() string {
-	trimmed := strings.TrimRight(strings.TrimSpace(s.ServerURL), "/")
+// httpBaseURL returns the trimmed URL without a trailing slash, or ""
+// when it is not an absolute http(s) URL. A misconfigured value is
+// treated as "not configured" rather than failing at request time.
+// Callers whose whole feature hangs on one base URL share it.
+func httpBaseURL(raw string) string {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
 	if trimmed == "" {
 		return ""
 	}
@@ -103,6 +104,13 @@ func (s *CASSettings) BaseURL() string {
 		return ""
 	}
 	return trimmed
+}
+
+// BaseURL returns the trimmed CAS context root, or "" when it is unusable.
+// A value that is not an absolute http(s) URL is rejected here rather than at
+// request time, so a misconfigured server is treated as "not configured".
+func (s *CASSettings) BaseURL() string {
+	return httpBaseURL(s.ServerURL)
 }
 
 // IsConfigured reports whether the provider can serve a login round trip.

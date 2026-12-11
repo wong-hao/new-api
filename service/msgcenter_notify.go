@@ -23,8 +23,16 @@ import (
 func messageChannels(settings *system_setting.MessageCenterSettings, chosen string, userId int) ([]string, string) {
 	channels := settings.EffectiveChannels()
 	if chosen = strings.TrimSpace(chosen); chosen != "" {
+		// One split; the DeleteFunc below only looks the channel up.
+		allowed := make(map[string]struct{})
+		for channel := range strings.SplitSeq(chosen, ",") {
+			if channel = strings.TrimSpace(channel); channel != "" {
+				allowed[channel] = struct{}{}
+			}
+		}
 		channels = slices.DeleteFunc(channels, func(channel string) bool {
-			return !slices.Contains(strings.Split(chosen, ","), channel)
+			_, ok := allowed[channel]
+			return !ok
 		})
 	}
 

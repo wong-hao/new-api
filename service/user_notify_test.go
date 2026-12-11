@@ -218,6 +218,13 @@ func newNotifyTestDB(t *testing.T) *gorm.DB {
 		constant.NotifyLimitCount = previousNotifyLimit
 	})
 
+	// Fresh databases hand out the same user ids, so the empty-balance
+	// backoff must not remember a previous test's users.
+	emptyWalletNoticeLast.Range(func(key, value any) bool {
+		emptyWalletNoticeLast.Delete(key)
+		return true
+	})
+
 	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB, err := database.DB()

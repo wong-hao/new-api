@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
@@ -68,6 +70,18 @@ func PreConsumeBilling(c *gin.Context, preConsumedQuota int, relayInfo *relaycom
 	return nil
 }
 
+// emptyWalletNoticeBackoff is the minimum gap between two empty-balance
+// notices for one user. The send itself is limited by CheckNotificationLimit,
+// but a user whose key has stopped working can still fire thousands of
+// rejected requests inside one limit window; the backoff keeps that from
+// paying for a quota read per request.
+const emptyWalletNoticeBackoff = time.Minute
+
+// emptyWalletNoticeLast holds the last notice time per user.
+// Entries are tiny and are overwritten on the user's next
+// rejected request, so they are not garbage collected.
+var emptyWalletNoticeLast sync.Map
+
 // notifyEmptyWalletRejection reminds a user whose balance is 0 that their request was
 // rejected for lack of balance. A rejected request is the one case the low-quota
 // reminder in quota.go cannot cover: that one fires after a charge has already
@@ -90,6 +104,12 @@ func notifyEmptyWalletRejection(apiErr *types.NewAPIError, relayInfo *relaycommo
 	if apiErr.GetErrorCode() != types.ErrorCodeInsufficientUserQuota {
 		return
 	}
+	if last, ok := emptyWalletNoticeLast.Load(relayInfo.UserId); ok {
+		if time.Since(last.(time.Time)) < emptyWalletNoticeBackoff {
+			return
+		}
+	}
+	emptyWalletNoticeLast.Store(relayInfo.UserId, time.Now())
 
 	gopool.Go(func() {
 		balance, err := model.GetUserQuota(relayInfo.UserId, false)
@@ -103,12 +123,7 @@ func notifyEmptyWalletRejection(apiErr *types.NewAPIError, relayInfo *relaycommo
 
 		lang := relayInfo.UserSetting.Language
 		notifyType := deliveryMethod(relayInfo.UserSetting)
-		title := i18n.Translate(lang, i18n.MsgNotifyQuotaEmptyTitle)
-		if notifyType == dto.NotifyTypeCampus {
-			// The centre shows the notice as a to-do item, whose label is the kind
-			// of notice rather than the sentence other channels lead with.
-			title = i18n.Translate(lang, i18n.MsgCampusItemQuotaEmpty)
-		}
+		title := notifyTitle(lang, notifyType, i18n.MsgNotifyQuotaEmptyTitle, i18n.MsgCampusItemQuotaEmpty)
 		content, values := quotaEmptyNotifyContent(lang, notifyType, relayInfo.OriginModelName, PaymentReturnURL("/wallet"))
 		if err := NotifyUser(relayInfo.UserId, relayInfo.UserEmail, relayInfo.UserSetting, dto.NewNotify(dto.NotifyTypeQuotaEmpty, title, content, values)); err != nil {
 			common.SysError(common.LogText("failed to send the empty-balance notice to user %d: %s", relayInfo.UserId, err.Error()))

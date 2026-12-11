@@ -1,7 +1,6 @@
 package system_setting
 
 import (
-	"net/url"
 	"slices"
 	"strings"
 
@@ -93,15 +92,7 @@ func GetMessageCenterSettings() *MessageCenterSettings {
 // rather than at send time, so a misconfigured center is treated as "not configured"
 // instead of failing every notification.
 func (s *MessageCenterSettings) EffectiveBaseURL() string {
-	trimmed := strings.TrimRight(strings.TrimSpace(s.BaseURL), "/")
-	if trimmed == "" {
-		return ""
-	}
-	parsed, err := url.Parse(trimmed)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return ""
-	}
-	return trimmed
+	return httpBaseURL(s.BaseURL)
 }
 
 // EffectiveChannels returns the channels this site sends through, in DeliveryChannels

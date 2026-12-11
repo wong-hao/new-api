@@ -485,6 +485,17 @@ func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, pre
 	return result, nil
 }
 
+// notifyTitle picks the title a notice carries. The centre renders a
+// campus notice as a to-do item whose label names the kind of notice
+// rather than the sentence other channels lead with, so the campus
+// delivery uses its own key; every other channel shares one sentence.
+func notifyTitle(lang string, notifyType string, defaultKey string, campusKey string) string {
+	if notifyType == dto.NotifyTypeCampus {
+		return i18n.Translate(lang, campusKey)
+	}
+	return i18n.Translate(lang, defaultKey)
+}
+
 func checkAndSendQuotaNotify(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int) {
 	gopool.Go(func() {
 		userSetting := relayInfo.UserSetting
@@ -497,12 +508,7 @@ func checkAndSendQuotaNotify(relayInfo *relaycommon.RelayInfo, quota int, preCon
 		lang := userSetting.Language
 		notifyType := deliveryMethod(userSetting)
 		prompt := i18n.Translate(lang, i18n.MsgNotifyQuotaLowTitle)
-		title := prompt
-		if notifyType == dto.NotifyTypeCampus {
-			// The centre shows the notice as a to-do item, whose label is the kind
-			// of notice rather than the sentence other channels lead with.
-			title = i18n.Translate(lang, i18n.MsgCampusItemQuotaLow)
-		}
+		title := notifyTitle(lang, notifyType, i18n.MsgNotifyQuotaLowTitle, i18n.MsgCampusItemQuotaLow)
 		content, values := quotaNotifyContent(lang, notifyType, prompt, logger.FormatQuota(balanceAfter))
 		err := NotifyUser(relayInfo.UserId, relayInfo.UserEmail, relayInfo.UserSetting, dto.NewNotify(dto.NotifyTypeQuotaExceed, title, content, values))
 		if err != nil {
@@ -531,10 +537,7 @@ func checkAndSendSubscriptionQuotaNotify(relayInfo *relaycommon.RelayInfo) {
 		lang := userSetting.Language
 		notifyType := deliveryMethod(userSetting)
 		prompt := i18n.Translate(lang, i18n.MsgNotifySubscriptionQuotaLowTitle)
-		title := prompt
-		if notifyType == dto.NotifyTypeCampus {
-			title = i18n.Translate(lang, i18n.MsgCampusItemSubscriptionLow)
-		}
+		title := notifyTitle(lang, notifyType, i18n.MsgNotifySubscriptionQuotaLowTitle, i18n.MsgCampusItemSubscriptionLow)
 		content, values := quotaNotifyContent(lang, notifyType, prompt, logger.FormatQuota(int(remaining)))
 		if err := NotifyUser(relayInfo.UserId, relayInfo.UserEmail, relayInfo.UserSetting, dto.NewNotify(dto.NotifyTypeQuotaExceed, title, content, values)); err != nil {
 			common.SysError(common.LogText("failed to send subscription quota notify to user %d: %s", relayInfo.UserId, err.Error()))
