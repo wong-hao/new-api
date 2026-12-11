@@ -251,11 +251,18 @@ func TestSecurityEnrollmentAccessTokenMethodPolicy(t *testing.T) {
 				if test.twoFA && test.passkey {
 					count = 2
 				}
+				// A password account with a linked provider is offered both.
+				if test.password && test.oauth {
+					count = 2
+				}
 				require.Len(t, requirements.Methods, count)
 				assert.Equal(t, test.method, requirements.Methods[0].Method)
 				assert.Equal(t, test.available, requirements.Methods[0].Available)
-				if count == 2 {
+				if count == 2 && test.twoFA {
 					assert.Equal(t, service.VerificationMethodOption{Method: "passkey", Available: true}, requirements.Methods[1])
+				}
+				if count == 2 && test.oauth {
+					assert.Equal(t, service.VerificationMethodOption{Method: service.VerificationMethodOAuth, Available: true}, requirements.Methods[1])
 				}
 				if test.wechat {
 					input := service.VerificationInput{Scope: scope, Method: "session"}

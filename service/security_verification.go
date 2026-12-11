@@ -341,11 +341,15 @@ func securityVerificationPolicy(scope string, state model.UserVerificationState)
 			return nil, ErrVerificationForbidden
 		}
 		if len(methods) == 0 {
+			// A local password does not rule out a linked institutional
+			// identity: an account provisioned with a password and a CAS
+			// principal may be used by someone who only ever signs in
+			// through CAS. Keep the password as the default, and offer the
+			// linked account as well; availability is resolved below.
 			if state.HasPassword {
-				methods = []string{VerificationMethodPassword}
-			} else {
-				methods = []string{VerificationMethodOAuth}
+				methods = append(methods, VerificationMethodPassword)
 			}
+			methods = append(methods, VerificationMethodOAuth)
 		}
 	default:
 		return nil, ErrProofScope
@@ -423,6 +427,14 @@ func GetVerificationRequirements(identity AuthIdentity, scope string) (*Verifica
 					methods[i].Reason = err.Error()
 				}
 			}
+		}
+	}
+	// Hide a linked account the account cannot use when another method
+	// remains, so the dialog never shows a silent disabled tab. The sole
+	// method of a passwordless account keeps its explanation.
+	if len(requirements.Methods) > 1 {
+		if i := slices.IndexFunc(requirements.Methods, func(option VerificationMethodOption) bool { return option.Method == VerificationMethodOAuth }); i >= 0 && !requirements.Methods[i].Available {
+			requirements.Methods = slices.Delete(requirements.Methods, i, i+1)
 		}
 	}
 	return requirements, nil

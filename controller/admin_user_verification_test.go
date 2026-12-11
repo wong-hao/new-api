@@ -9,11 +9,21 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/oauth"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// casIDOAuthProvider binds through the CAS principal column, the same column
+// production CAS writes, so the policy test covers that mapping.
+type casIDOAuthProvider struct {
+	enrollmentOAuthProvider
+}
+
+func (*casIDOAuthProvider) GetName() string              { return "CAS" }
+func (*casIDOAuthProvider) ProviderUserIDColumn() string { return "cas_id" }
 
 // setupAdminUserTest promotes the enrolled operator to root and creates a
 // managed common user for the administrative endpoints to act on.
@@ -343,7 +353,26 @@ func TestAdminUserVerificationPolicy(t *testing.T) {
 		_, identity, _ := setupAdminUserTest(t)
 		requirements, err := service.GetVerificationRequirements(identity, service.VerificationScopeAdminUserDelete)
 		require.NoError(t, err)
+		// No provider is bound, so the linked-account option is not offered.
 		assert.Equal(t, []service.VerificationMethodOption{{Method: service.VerificationMethodPassword, Available: true}}, requirements.Methods)
+		assert.Empty(t, requirements.OAuthProviders)
+	})
+	t.Run("a password account may verify with its linked campus identity", func(t *testing.T) {
+		operator, identity, _ := setupAdminUserTest(t)
+		require.NoError(t, model.DB.Model(operator).Update("cas_id", "70202501677").Error)
+		oauth.Register("admin-verify-cas", &casIDOAuthProvider{enrollmentOAuthProvider{externalID: "70202501677"}})
+		t.Cleanup(func() { oauth.Unregister("admin-verify-cas") })
+		requirements, err := service.GetVerificationRequirements(identity, service.VerificationScopeAdminUserDelete)
+		require.NoError(t, err)
+		require.Len(t, requirements.Methods, 2)
+		assert.Equal(t, service.VerificationMethodPassword, requirements.Methods[0].Method)
+		assert.Equal(t, service.VerificationMethodOption{Method: service.VerificationMethodOAuth, Available: true}, requirements.Methods[1])
+		require.Len(t, requirements.OAuthProviders, 1)
+		assert.Equal(t, "admin-verify-cas", requirements.OAuthProviders[0].Slug)
+		assert.Equal(t, "CAS", requirements.OAuthProviders[0].Name)
+		assert.Equal(t, "70202501677", requirements.OAuthProviders[0].UserID)
+		_, err = service.RequireVerificationMethod(identity, service.VerificationScopeAdminUserDelete, service.VerificationMethodOAuth)
+		assert.NoError(t, err)
 	})
 	t.Run("prefers an enrolled second factor", func(t *testing.T) {
 		operator, identity, _ := setupAdminUserTest(t)
