@@ -46,7 +46,7 @@ import {
 } from '@/features/system-settings/models/pricing-issues'
 import { api } from '@/lib/api'
 import { ROLE } from '@/lib/roles'
-import { useAuthStore } from '@/stores/auth-store'
+import { type AuthUser, useAuthStore } from '@/stores/auth-store'
 
 import { useSidebarConfig } from '../use-sidebar-config'
 import { useSidebarData } from '../use-sidebar-data'
@@ -199,6 +199,77 @@ describe('audit log sidebar entry', () => {
       .map((item) => item.title)
     expect(titles).not.toContain('Usage Logs')
     expect(titles).toContain('Audit Logs')
+  })
+})
+
+describe('channel permission sidebar visibility', () => {
+  function SidebarEntries() {
+    const { navGroups } = useSidebarView()
+    return (
+      <ul aria-label='Sidebar entries'>
+        {navGroups
+          .flatMap((group) => group.items)
+          .map((item) => (
+            <li key={item.title}>{item.title}</li>
+          ))}
+      </ul>
+    )
+  }
+
+  async function renderEntries(
+    role: number,
+    permissions?: AuthUser['permissions']
+  ) {
+    vi.spyOn(api, 'get').mockImplementation(async () => ({
+      data: { success: true, data: [] },
+    }))
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    client.setQueryData(['status'], { SidebarModulesAdmin: '' })
+    useAuthStore.getState().auth.setUser({
+      id: 1,
+      username: 'alice',
+      role,
+      permissions,
+    })
+    const router = createRouter({
+      routeTree: createRootRoute({ component: SidebarEntries }),
+      history: createMemoryHistory({ initialEntries: ['/dashboard/overview'] }),
+    })
+    await router.load()
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    )
+    return screen.getByRole('list', { name: 'Sidebar entries' })
+  }
+
+  function entryTitles(list: HTMLElement): string[] {
+    return [...list.querySelectorAll('li')].map(
+      (entry) => entry.textContent ?? ''
+    )
+  }
+
+  it('hides Channels from an administrator without the channel read grant', async () => {
+    const entries = await renderEntries(ROLE.ADMIN, {
+      admin_permissions: { channel: { read: false } },
+    })
+    expect(entryTitles(entries)).not.toContain('Channels')
+    expect(entryTitles(entries)).toContain('Users')
+  })
+
+  it('keeps Channels while the administrator holds the channel read grant', async () => {
+    const entries = await renderEntries(ROLE.ADMIN, {
+      admin_permissions: { channel: { read: true } },
+    })
+    expect(entryTitles(entries)).toContain('Channels')
+  })
+
+  it('always shows Channels to the super administrator', async () => {
+    const entries = await renderEntries(ROLE.SUPER_ADMIN)
+    expect(entryTitles(entries)).toContain('Channels')
   })
 })
 

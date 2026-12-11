@@ -34,6 +34,16 @@ type BaseNavItem = {
    * `useSidebarView`). Route-level guards still enforce access independently.
    */
   requiredRole?: number
+  /**
+   * Fine-grained admin permission required to see this item in the sidebar.
+   * When set, the item is hidden unless the user holds it; super admins always
+   * hold every permission (see `useSidebarView`). Route-level guards still
+   * enforce access independently.
+   */
+  requiredPermission?: {
+    resource: string
+    action: string
+  }
 }
 
 /**
