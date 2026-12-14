@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -65,6 +66,8 @@ func notifyAdmins(notifyType string, receives func(role int, setting dto.UserSet
 	return sentCount
 }
 
+var errNotificationLimitExceeded = errors.New("notification limit exceeded")
+
 // deliveryMethod picks the method a notice is delivered by. A user who never chose
 // falls back to the message center once the site has configured one, because a campus
 // account reaches the user where an email address may be unused; a site without a
@@ -89,7 +92,7 @@ func NotifyUser(userId int, userEmail string, userSetting dto.UserSetting, data 
 		return err
 	}
 	if !canSend {
-		return fmt.Errorf("notification limit exceeded for user %d with type %s", userId, notifyType)
+		return fmt.Errorf("%w for user %d with type %s", errNotificationLimitExceeded, userId, notifyType)
 	}
 
 	switch notifyType {
