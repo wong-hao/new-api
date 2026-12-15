@@ -3,7 +3,7 @@
 # docker-compose.yml points new-api at the upstream published image, which does
 # NOT contain the CAS provider added in this fork. Compose merges this file
 # automatically, so a plain `docker compose up -d --build` builds the image from
-# the local source and tags it new-api-cas:local.
+# the local source and tags it calciumion/new-api:cdut.
 #
 # The Dockerfile builds both the web frontend (oven/bun) and the Go binary, so
 # no local toolchain and no web/dist are needed here.
@@ -15,9 +15,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    # A local tag makes it obvious the running container is this build and not
-    # the upstream image.
-    image: new-api-cas:local
+    # Same repository as upstream, a different tag: the running container is
+    # this fork's build, not the upstream `latest`.
+    image: calciumion/new-api:cdut
 
 # docker-compose.yml binds 127.0.0.1:3000, which is only reachable from the
 # server itself — that is the intended setup behind an Nginx/Caddy reverse proxy
