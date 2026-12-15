@@ -29,6 +29,7 @@ export const DEFAULT_DASHBOARD_CHART_PREFERENCES: DashboardChartPreferences = {
   modelAnalyticsChart: 'trend',
   defaultTimeRangeDays: 1,
   defaultTimeGranularity: DEFAULT_TIME_GRANULARITY,
+  consumptionMetric: 'quota',
 }
 
 export const TIME_RANGE_BY_GRANULARITY = {
@@ -53,6 +54,11 @@ export const TIME_RANGE_PRESETS = [
 export const CONSUMPTION_DISTRIBUTION_CHART_OPTIONS = [
   { value: 'bar', labelKey: 'Bar Chart' },
   { value: 'area', labelKey: 'Area Chart' },
+] as const
+
+export const CONSUMPTION_METRIC_OPTIONS = [
+  { value: 'quota', labelKey: 'By quota' },
+  { value: 'tokens', labelKey: 'By tokens' },
 ] as const
 
 export const MODEL_ANALYTICS_CHART_OPTIONS = [

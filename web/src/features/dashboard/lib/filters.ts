@@ -119,6 +119,11 @@ export function getSavedChartPreferences(): DashboardChartPreferences {
       defaultTimeGranularity: isTimeGranularity(parsed.defaultTimeGranularity)
         ? parsed.defaultTimeGranularity
         : fallbackPreferences.defaultTimeGranularity,
+      consumptionMetric:
+        parsed.consumptionMetric === 'quota' ||
+        parsed.consumptionMetric === 'tokens'
+          ? parsed.consumptionMetric
+          : fallbackPreferences.consumptionMetric,
     }
   } catch {
     return fallbackPreferences

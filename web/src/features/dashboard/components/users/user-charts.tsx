@@ -37,6 +37,7 @@ import {
   processUserChartData,
 } from '@/features/dashboard/lib'
 import type {
+  ConsumptionMetric,
   ProcessedUserChartData,
   UserChartsFilters,
 } from '@/features/dashboard/types'
@@ -70,6 +71,7 @@ const TOP_USER_LIMIT_OPTIONS = [5, 10, 20, 50]
 interface UserChartsProps {
   filters: UserChartsFilters
   onFiltersChange: (filters: UserChartsFilters) => void
+  metric?: ConsumptionMetric
 }
 
 export function UserCharts(props: UserChartsProps) {
@@ -151,9 +153,10 @@ export function UserCharts(props: UserChartsProps) {
         isLoading ? [] : (userData ?? []),
         timeGranularity,
         t,
-        topUserLimit
+        topUserLimit,
+        props.metric
       ),
-    [userData, isLoading, timeGranularity, t, topUserLimit]
+    [userData, isLoading, timeGranularity, t, topUserLimit, props.metric]
   )
 
   return (
@@ -246,7 +249,7 @@ export function UserCharts(props: UserChartsProps) {
                   themeReady &&
                   spec && (
                     <VChart
-                      key={`user-${chart.value}-${topUserLimit}-${resolvedTheme}`}
+                      key={`user-${chart.value}-${topUserLimit}-${props.metric}-${resolvedTheme}`}
                       spec={{
                         ...spec,
                         theme: resolvedTheme === 'dark' ? 'dark' : 'light',

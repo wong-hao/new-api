@@ -128,11 +128,11 @@ describe.each(cases)('dashboard $granularity chart chronology', (scenario) => {
     const data = unorderedUsage(scenario.start, scenario.interval)
     const original = structuredClone(data)
     const result = processUserChartData(data, scenario.granularity)
-    const values: Array<{ Time: string; rawQuota: number }> =
+    const values: Array<{ Time: string; MetricValue: number }> =
       result.spec_user_trend.data[0].values
 
     expect(values.map((row) => row.Time)).toEqual(scenario.labels)
-    expect(values.map((row) => row.rawQuota / 500000)).toEqual([
+    expect(values.map((row) => row.MetricValue / 500000)).toEqual([
       11, 2, 3, 4, 5, 6, 7, 8,
     ])
     expect(data).toEqual(original)
@@ -152,5 +152,67 @@ describe.each(cases)('dashboard $granularity chart chronology', (scenario) => {
         )
       ).toEqual([0, 0, 0, 0, 0, 0, 8])
     }
+  })
+})
+
+describe('consumption metric selection', () => {
+  const hourStart = new Date('2025-12-30T10:00:00').getTime() / 1000
+  const rows: QuotaDataItem[] = [
+    {
+      created_at: hourStart,
+      model_name: 'model-a',
+      username: 'alice',
+      quota: 100000,
+      token_used: 3000,
+      count: 1,
+    },
+    {
+      created_at: hourStart,
+      model_name: 'model-a',
+      username: 'bob',
+      quota: 900000,
+      token_used: 1000,
+      count: 1,
+    },
+  ]
+
+  test('ranks and trends users by token_used when tokens are selected', () => {
+    const result = processUserChartData(rows, 'hour', undefined, 10, 'tokens')
+    const rank = result.spec_user_rank.data[0].values as Array<{
+      User: string
+      MetricValue: number
+    }>
+    expect(rank.map((row) => [row.User, row.MetricValue])).toEqual([
+      ['alice', 3000],
+      ['bob', 1000],
+    ])
+
+    const trend = result.spec_user_trend.data[0].values as Array<{
+      User: string
+      MetricValue: number
+    }>
+    expect(trend.map((row) => [row.User, row.MetricValue])).toEqual([
+      ['alice', 3000],
+      ['bob', 1000],
+    ])
+  })
+
+  test('plots model consumption from token_used when tokens are selected', () => {
+    const result = processChartData(
+      rows,
+      'hour',
+      undefined,
+      undefined,
+      'tokens'
+    )
+    const values = result.spec_line.data[0].values as Array<{
+      Model: string
+      rawQuota: number
+      Usage: number
+    }>
+    const consumed = values.filter((row) => row.rawQuota > 0)
+    expect(consumed.map((row) => [row.Model, row.rawQuota, row.Usage])).toEqual(
+      [['model-a', 4000, 4000]]
+    )
   })
 })

@@ -202,7 +202,11 @@ export interface DashboardChartPreferences {
   modelAnalyticsChart: ModelAnalyticsChartTab
   defaultTimeRangeDays: number
   defaultTimeGranularity: TimeGranularity
+  consumptionMetric: ConsumptionMetric
 }
+
+/** Which usage figure the consumption charts aggregate: billed quota or billed tokens. */
+export type ConsumptionMetric = 'quota' | 'tokens'
 
 // User analytics selections are held by the dashboard parent so they survive
 // switching between dashboard sub-sections, matching the model/flow filters.

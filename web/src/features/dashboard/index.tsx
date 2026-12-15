@@ -376,6 +376,7 @@ export function Dashboard() {
                     defaultChartType={
                       chartPreferences.consumptionDistributionChart
                     }
+                    metric={chartPreferences.consumptionMetric}
                     timeGranularity={
                       modelFilters.time_granularity || DEFAULT_TIME_GRANULARITY
                     }
@@ -402,6 +403,7 @@ export function Dashboard() {
                 <LazyUserCharts
                   filters={userChartsFilters}
                   onFiltersChange={setUserChartsFilters}
+                  metric={chartPreferences.consumptionMetric}
                 />
               </Suspense>
             </FadeIn>
