@@ -143,4 +143,6 @@ networks:
     driver: bridge
 
   shared_net:
+    # External network that must already exist: run `docker network create shared_net`
+    # once before `docker compose up`, or the services fail to start.
     external: true

@@ -48,12 +48,16 @@ type Client struct {
 // text and its examples, so it is never inferred here).
 func NewClient(baseURL, appID, token string) *Client {
 	return &Client{
-		baseURL:    strings.TrimSuffix(baseURL, "/"),
-		appID:      appID,
-		token:      token,
-		HTTPClient: &http.Client{Timeout: DefaultTimeout},
+		baseURL: strings.TrimSuffix(baseURL, "/"),
+		appID:   appID,
+		token:   token,
+		// The default client is shared across instances to reuse its connection
+		// pool; callers that need a different transport replace the field.
+		HTTPClient: defaultHTTPClient,
 	}
 }
+
+var defaultHTTPClient = &http.Client{Timeout: DefaultTimeout}
 
 // GetChannels reports the channels this application may currently send through
 // and the validity window the center reports for it.

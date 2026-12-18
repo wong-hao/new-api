@@ -21,6 +21,15 @@ import (
 // buffer. A serviceValidate reply is a few kilobytes at most.
 const maxCASResponseBytes = 1 << 20
 
+// casValidationTimeout bounds one ticket validation round trip. The CAS server
+// is often on the campus network, so the timeout is generous enough for a slow
+// first sign-in.
+const casValidationTimeout = 10 * time.Second
+
+// casHTTPClient is shared by all ticket validations so repeated sign-ins reuse
+// its connection pool instead of allocating a client per validation.
+var casHTTPClient = &http.Client{Timeout: casValidationTimeout}
+
 // casLoginMethod is what controller.loginMethodFromContext records for a login
 // that went through the generic /api/oauth/:provider route, which is how the
 // sign-out flow recognises a session it must also end at the CAS server.
@@ -135,10 +144,7 @@ func (p *CASProvider) ExchangeToken(ctx context.Context, ticket string, c *gin.C
 	}
 	req.Header.Set("Accept", "application/json")
 
-	client := http.Client{
-		Timeout: 5 * time.Second,
-	}
-	res, err := client.Do(req)
+	res, err := casHTTPClient.Do(req)
 	if err != nil {
 		logger.LogError(ctx, common.LogText("[OAuth-CAS] ExchangeToken error: %s", err.Error()))
 		return nil, NewOAuthErrorWithRaw(common.NewMessage(msgConnectFailed, map[string]any{"provider": "CAS"}), err.Error())

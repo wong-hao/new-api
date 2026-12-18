@@ -177,15 +177,21 @@ func ClaimByPrincipalWithTx(tx *gorm.DB, column, principal, username string) (*U
 		}
 		return nil, err
 	}
-	if user.CasId == principal {
+	// The binding column comes from the provider and has been checked against
+	// userBindColumns above, so it is safe to use in the query.
+	var bound string
+	if err := tx.Model(&User{}).Select(column).Where("id = ?", user.Id).Scan(&bound).Error; err != nil {
+		return nil, err
+	}
+	if bound == principal {
 		return &user, nil
 	}
-	if user.CasId != "" {
+	if bound != "" {
 		return nil, ErrExternalIdentityAlreadyClaimed
 	}
 	result := tx.Model(&User{}).
-		Where("id = ? AND (cas_id = ? OR cas_id IS NULL)", user.Id, "").
-		Update("cas_id", principal)
+		Where("id = ? AND ("+column+" = ? OR "+column+" IS NULL)", user.Id, "").
+		Update(column, principal)
 	if result.Error != nil {
 		return nil, result.Error
 	}

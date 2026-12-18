@@ -158,7 +158,11 @@ func (s *CASSettings) ServiceURL() string {
 	if !s.IsConfigured() {
 		return ""
 	}
-	return serviceOrigin() + "/oauth/cas"
+	origin := serviceOrigin()
+	if origin == "" {
+		return ""
+	}
+	return origin + "/oauth/cas"
 }
 
 // SignInURL is the complete CAS sign-in URL, service included. Handing it out as
@@ -187,17 +191,19 @@ func (s *CASSettings) SignInURL() string {
 // sign-out.
 func (s *CASSettings) SingleLogoutURL() string {
 	logoutURL := s.LogoutURL()
-	if logoutURL == "" {
+	origin := serviceOrigin()
+	if logoutURL == "" || origin == "" {
 		return ""
 	}
 	values := url.Values{}
-	values.Set("service", serviceOrigin()+"/cas")
+	values.Set("service", origin+"/cas")
 	return logoutURL + "?" + values.Encode()
 }
 
-// serviceOrigin is this application's public origin. The frontend builds the
-// same callback URL from window.location.origin, and CAS rejects a validation
-// whose service does not match the one used at login, so both must agree.
+// serviceOrigin is this application's public origin, or "" when ServerAddress
+// is not an absolute http(s) URL. The frontend builds the same callback URL
+// from window.location.origin, and CAS rejects a validation whose service does
+// not match the one used at login, so both must agree.
 func serviceOrigin() string {
-	return strings.TrimRight(ServerAddress, "/")
+	return httpBaseURL(ServerAddress)
 }

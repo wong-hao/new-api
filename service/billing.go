@@ -77,10 +77,20 @@ func PreConsumeBilling(c *gin.Context, preConsumedQuota int, relayInfo *relaycom
 // paying for a quota read per request.
 const emptyWalletNoticeBackoff = time.Minute
 
-// emptyWalletNoticeLast holds the last notice time per user.
-// Entries are tiny and are overwritten on the user's next
-// rejected request, so they are not garbage collected.
-var emptyWalletNoticeLast sync.Map
+// emptyWalletNoticeLast holds the last notice time per user, guarded by
+// emptyWalletNoticeMu. The map is pruned once it grows large so it stays bounded
+// by the users rejected recently rather than every user ever rejected.
+var (
+	emptyWalletNoticeMu   sync.Mutex
+	emptyWalletNoticeLast = map[int]time.Time{}
+)
+
+// Pruning runs only when the map exceeds emptyWalletNoticePruneSize entries and
+// drops entries whose backoff expired at least emptyWalletNoticePruneAge ago.
+const (
+	emptyWalletNoticePruneSize = 1024
+	emptyWalletNoticePruneAge  = 10 * time.Minute
+)
 
 // notifyEmptyWalletRejection reminds a user whose balance is 0 that their request was
 // rejected for lack of balance. A rejected request is the one case the low-quota
@@ -104,12 +114,21 @@ func notifyEmptyWalletRejection(apiErr *types.NewAPIError, relayInfo *relaycommo
 	if apiErr.GetErrorCode() != types.ErrorCodeInsufficientUserQuota {
 		return
 	}
-	if last, ok := emptyWalletNoticeLast.Load(relayInfo.UserId); ok {
-		if time.Since(last.(time.Time)) < emptyWalletNoticeBackoff {
-			return
+	now := time.Now()
+	emptyWalletNoticeMu.Lock()
+	if last, ok := emptyWalletNoticeLast[relayInfo.UserId]; ok && now.Sub(last) < emptyWalletNoticeBackoff {
+		emptyWalletNoticeMu.Unlock()
+		return
+	}
+	emptyWalletNoticeLast[relayInfo.UserId] = now
+	if len(emptyWalletNoticeLast) > emptyWalletNoticePruneSize {
+		for id, at := range emptyWalletNoticeLast {
+			if now.Sub(at) >= emptyWalletNoticePruneAge {
+				delete(emptyWalletNoticeLast, id)
+			}
 		}
 	}
-	emptyWalletNoticeLast.Store(relayInfo.UserId, time.Now())
+	emptyWalletNoticeMu.Unlock()
 
 	gopool.Go(func() {
 		balance, err := model.GetUserQuota(relayInfo.UserId, false)
