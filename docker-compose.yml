@@ -26,6 +26,7 @@ services:
     image: calciumion/new-api:latest
     container_name: new-api
     restart: always
+    stop_grace_period: 3m
     command: --log-dir /app/logs
     ports:
       - "127.0.0.1:3000:3000"
