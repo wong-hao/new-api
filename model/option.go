@@ -16,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Option struct {
@@ -316,6 +317,61 @@ func UpdateOption(key string, value string) error {
 	BumpSyncTopic(SyncTopicOptions)
 	// Update OptionMap
 	return updateOptionMap(key, value)
+}
+
+// EnsureGroupRatioEntry adds group to the GroupRatio option with the default
+// group's ratio when the option does not hold it yet, and reports whether the
+// entry was added. The read-modify-write runs under a lock on the GroupRatio
+// row, so two nodes creating different groups at the same moment cannot drop
+// each other's entry. The locked row's value is published to this node's
+// option map either way, so a group another node added becomes usable here
+// without waiting for the next options sync.
+func EnsureGroupRatioEntry(group string) (bool, error) {
+	var value string
+	added := false
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		// The first write also acquires SQLite's writer lock before any reads.
+		row := Option{Key: "GroupRatio", Value: ratio_setting.GroupRatio2JSONString()}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+			return err
+		}
+		if err := lockForUpdate(tx).Where(&Option{Key: "GroupRatio"}).First(&row).Error; err != nil {
+			return err
+		}
+		ratios := map[string]float64{}
+		if err := common.UnmarshalJsonStr(row.Value, &ratios); err != nil {
+			return err
+		}
+		if _, ok := ratios[group]; ok {
+			value = row.Value
+			return nil
+		}
+		// A missing default entry is billed as ratio 1 at lookup time, so the
+		// copy carries the same ratio.
+		ratio, ok := ratios["default"]
+		if !ok {
+			ratio = 1
+		}
+		ratios[group] = ratio
+		encoded, err := common.Marshal(ratios)
+		if err != nil {
+			return err
+		}
+		row.Value = string(encoded)
+		if err := tx.Save(&row).Error; err != nil {
+			return err
+		}
+		value = row.Value
+		added = true
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	if added {
+		BumpSyncTopic(SyncTopicOptions)
+	}
+	return added, updateOptionMap("GroupRatio", value)
 }
 
 // UpdateOptionsBulk persists multiple key/value pairs in a single database

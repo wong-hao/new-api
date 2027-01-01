@@ -396,6 +396,36 @@ func lockNormalizedEmail(tx *gorm.DB, email string) error {
 	return nil
 }
 
+// lockPrincipal serializes concurrent writers that bind the same provider
+// principal in the same column inside tx, so a "check then write" sequence
+// cannot be raced by two transactions. It follows lockNormalizedEmail:
+//
+//   - PostgreSQL: transaction-level advisory lock keyed by the column and principal.
+//   - MySQL (default REPEATABLE READ): a locking read that takes a next-key/gap
+//     lock on the column's index, blocking a concurrent write of the same value.
+//   - SQLite: no explicit lock; the single-writer model already serializes the
+//     write, so a racing second write fails instead of duplicating.
+//
+// The column must be one of userBindColumns; an empty principal repeats and
+// needs no serialization.
+func lockPrincipal(tx *gorm.DB, column, principal string) error {
+	if !userBindColumns[column] || principal == "" {
+		return nil
+	}
+	switch {
+	case common.UsingMainDatabase(common.DatabaseTypePostgreSQL):
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "principal:"+column+":"+principal).Error; err != nil {
+			return err
+		}
+	case common.UsingMainDatabase(common.DatabaseTypeMySQL):
+		var ids []int
+		if err := tx.Raw("SELECT id FROM users WHERE "+column+" = ? FOR UPDATE", principal).Scan(&ids).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func GetMaxUserId() int {
 	var user User
 	DB.Unscoped().Last(&user)
@@ -913,16 +943,19 @@ func (user *User) Edit(updatePassword bool) error {
 }
 
 // EnsureCASIDAvailableWithTx reports whether a CAS principal is free
-// for the given account. The read locks the matching rows on MySQL so
-// two concurrent writers of one principal serialize instead of both
-// passing the check.
+// for the given account. It takes the principal lock first, so two
+// concurrent writers of one principal serialize and the second one
+// sees the first one's binding instead of both passing the check.
 func EnsureCASIDAvailableWithTx(tx *gorm.DB, casID string, excludeUserID int) error {
 	casID = strings.TrimSpace(casID)
 	if casID == "" {
 		return nil
 	}
+	if err := lockPrincipal(tx, "cas_id", casID); err != nil {
+		return err
+	}
 	var ownedIDs []int
-	if err := lockForUpdate(tx).Model(&User{}).
+	if err := tx.Model(&User{}).
 		Select("id").
 		Where("cas_id = ? AND id <> ?", casID, excludeUserID).
 		Find(&ownedIDs).Error; err != nil {
@@ -937,8 +970,9 @@ func EnsureCASIDAvailableWithTx(tx *gorm.DB, casID string, excludeUserID int) er
 // SetCASIDWithTx writes an administrator-provided CAS principal onto one
 // account, allowing a typo the administrator is correcting, while refusing
 // a value another account holds. Clearing the binding (empty value) always
-// succeeds. After the write a locking read proves single ownership even when
-// two saves of one principal run concurrently; the loser rolls back.
+// succeeds. The check and the write share the principal lock taken by
+// EnsureCASIDAvailableWithTx, so two concurrent saves of one principal
+// cannot both succeed.
 func SetCASIDWithTx(tx *gorm.DB, userID int, casID string) error {
 	casID = strings.TrimSpace(casID)
 	if casID == "" {
@@ -947,20 +981,7 @@ func SetCASIDWithTx(tx *gorm.DB, userID int, casID string) error {
 	if err := EnsureCASIDAvailableWithTx(tx, casID, userID); err != nil {
 		return err
 	}
-	if err := tx.Model(&User{}).Where("id = ?", userID).Update("cas_id", casID).Error; err != nil {
-		return err
-	}
-	var owners []int
-	if err := lockForUpdate(tx).Model(&User{}).
-		Select("id").
-		Where("cas_id = ?", casID).
-		Find(&owners).Error; err != nil {
-		return err
-	}
-	if len(owners) != 1 {
-		return ErrExternalIdentityAlreadyClaimed
-	}
-	return nil
+	return tx.Model(&User{}).Where("id = ?", userID).Update("cas_id", casID).Error
 }
 
 func (user *User) EditWithTx(tx *gorm.DB, updatePassword bool) error {
@@ -1311,7 +1332,7 @@ func IsOidcIdAlreadyTaken(oidcId string) bool {
 }
 
 func IsCasIdAlreadyTaken(casId string) bool {
-	return DB.Where("cas_id = ?", casId).Find(&User{}).RowsAffected == 1
+	return DB.Unscoped().Where("cas_id = ?", casId).Find(&User{}).RowsAffected == 1
 }
 
 func IsTelegramIdAlreadyTaken(telegramId string) bool {

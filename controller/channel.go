@@ -509,7 +509,7 @@ func normalizePluginConfig(channel *model.Channel, plugin *jsplugin.LoadedPlugin
 // joined list must fit channels.group.
 func validateChannelGroups(groupList string) error {
 	names := make([]string, 0, strings.Count(groupList, ",")+1)
-	for _, group := range strings.Split(groupList, ",") {
+	for group := range strings.SplitSeq(groupList, ",") {
 		group = strings.TrimSpace(group)
 		if group == "" {
 			continue

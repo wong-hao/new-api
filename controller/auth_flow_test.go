@@ -1349,21 +1349,23 @@ func TestOAuthLoginAppliesAssertedGroup(t *testing.T) {
 // TestOAuthLoginClaimsAccountByPrincipal covers the claim of an
 // account created ahead of the first sign-in: the binding lands on
 // the same-named enabled account, a binding the account already
-// holds is refused rather than overwritten, a banned account is
-// left alone, and a claimant without the switch falls through to
-// registration.
+// holds is refused rather than overwritten, a disabled account is
+// refused like any other disabled user rather than falling through
+// to auto-provisioning, and a claimant without the switch falls
+// through to registration.
 func TestOAuthLoginClaimsAccountByPrincipal(t *testing.T) {
 	const principal = "70202501661"
 	tests := []struct {
 		name          string
 		claims        bool
+		provisions    bool
 		accountCasID  string
 		accountStatus int
 		register      bool
 	}{
 		{name: "a same-named account is claimed instead of created", claims: true},
 		{name: "an account already holding the identity is refused", claims: true, accountCasID: "someone-else"},
-		{name: "a banned account is left alone", claims: true, accountStatus: common.UserStatusDisabled},
+		{name: "a disabled account refuses the sign-in instead of auto-provisioning", claims: true, provisions: true, accountStatus: common.UserStatusDisabled},
 		{name: "the claim switch is off and registration follows", register: true},
 	}
 	for _, test := range tests {
@@ -1383,7 +1385,7 @@ func TestOAuthLoginClaimsAccountByPrincipal(t *testing.T) {
 			require.NoError(t, model.PublishUserAuthCache(user.Id))
 
 			const slug = "cas-principal-claim-test"
-			oauth.Register(slug, &casProfileOAuthProvider{principal: principal, claims: test.claims})
+			oauth.Register(slug, &casProfileOAuthProvider{principal: principal, claims: test.claims, provisions: test.provisions})
 			t.Cleanup(func() { oauth.Unregister(slug) })
 			token, _, err := model.CreateAuthFlow(model.AuthFlowCreate{
 				Purpose: model.AuthFlowPurposeOAuth, Provider: slug, Intent: model.AuthFlowIntentLogin,
@@ -1416,12 +1418,14 @@ func TestOAuthLoginClaimsAccountByPrincipal(t *testing.T) {
 				// the sign-in does not create an account.
 				assert.Equal(t, "someone-else", reloadedCasID(t, user.Id))
 				assert.Zero(t, countUsersByCasID(t, principal))
-			case "a banned account is left alone":
-				// The disabled account cannot be claimed and self
-				// registration is closed, so the sign-in itself fails.
+			case "a disabled account refuses the sign-in instead of auto-provisioning":
+				// The disabled account is neither bound nor skipped over:
+				// the sign-in is refused like any other disabled user's and
+				// no fresh account is created for the principal.
 				assert.False(t, result.Success)
-				assert.Contains(t, response.Body.String(), "New user registration has been disabled", response.Body.String())
+				assert.Contains(t, response.Body.String(), "User has been banned", response.Body.String())
 				assert.Equal(t, common.UserStatusDisabled, reloadedStatus(t, user.Id))
+				assert.Equal(t, "", reloadedCasID(t, user.Id))
 				assert.Zero(t, countUsersByCasID(t, principal))
 			case "the claim switch is off and registration follows":
 				require.True(t, result.Success, response.Body.String())

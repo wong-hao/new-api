@@ -157,25 +157,34 @@ func ClaimByPrincipal(claim ClaimPrincipal) (*User, error) {
 
 // ClaimByPrincipalWithTx binds a provider identity to an existing
 // account found by username, inside the login flow's transaction. The
-// lock on the account row and the guarded update keep two concurrent
+// principal lock and the lock on the account row keep two concurrent
 // first sign-ins of the same principal from claiming one account
-// twice or splitting onto two accounts: the row lock serializes the
+// twice or splitting onto two accounts: the locks serialize the
 // claimants, and the second re-reads the binding column before its
-// write, so it either claims another account or finds the binding
-// taken. A banned account is refused, and an account already holding
-// this identity is returned untouched so the caller can load it as a
-// normal existing user. No account by that username returns nil, and
-// the caller falls through to registration.
+// write, so it either finds the account already bound or sees it
+// taken. An account already holding this identity is returned
+// untouched so the caller can load it as a normal existing user. A
+// disabled account is returned unbound so the caller refuses the
+// sign-in as it does for any disabled user, instead of falling through
+// to registration, which would create a fresh account for the same
+// principal. No account by that username returns nil, and the caller
+// falls through to registration.
 func ClaimByPrincipalWithTx(tx *gorm.DB, column, principal, username string) (*User, error) {
 	if !userBindColumns[column] || principal == "" || username == "" {
 		return nil, ErrAccountBindingChanged
 	}
+	if err := lockPrincipal(tx, column, principal); err != nil {
+		return nil, err
+	}
 	var user User
-	if err := lockForUpdate(tx).Where("username = ? AND status = ?", username, common.UserStatusEnabled).First(&user).Error; err != nil {
+	if err := lockForUpdate(tx).Where("username = ?", username).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
 		return nil, err
+	}
+	if user.Status != common.UserStatusEnabled {
+		return &user, nil
 	}
 	// The binding column comes from the provider and has been checked against
 	// userBindColumns above, so it is safe to use in the query.

@@ -120,8 +120,16 @@ func sendCampusNotify(userId int, userSetting dto.UserSetting, data dto.Notify) 
 		}
 	}
 
-	client := msgcenter.NewClient(settings.EffectiveBaseURL(), settings.AppID, settings.Token)
-	msgId, err := client.SendMsg(context.Background(), message)
+	baseURL := settings.EffectiveBaseURL()
+	if strings.HasPrefix(baseURL, "http://") {
+		common.SysLog(common.LogText("the message center is configured over plain HTTP; the appId and token travel unencrypted, use https when the centre supports it"))
+	}
+	client := msgcenter.NewClient(baseURL, settings.AppID, settings.Token)
+	// The send happens inline on whatever path asked for the notice, so its
+	// wait is bounded here regardless of how the caller was invoked.
+	ctx, cancel := context.WithTimeout(context.Background(), msgcenter.DefaultTimeout)
+	defer cancel()
+	msgId, err := client.SendMsg(ctx, message)
 	if err != nil {
 		var apiErr *msgcenter.APIError
 		if errors.As(err, &apiErr) {

@@ -2,7 +2,6 @@ package service
 
 import (
 	"strings"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
@@ -135,17 +134,6 @@ func GetUserGroupRatio(userGroup, group string) float64 {
 	return ratio_setting.GetGroupRatio(group)
 }
 
-const (
-	// defaultUserGroup is the group every account starts in, and the one an
-	// asserted group copies its ratio from.
-	defaultUserGroup = "default"
-)
-
-// assertedGroupMutex serializes the read-modify-write that adds a group to the
-// group ratio settings, so two sign-ins from different departments at the same
-// moment cannot drop each other's group.
-var assertedGroupMutex sync.Mutex
-
 // AssignAssertedGroup places an account in the group an external identity source
 // named for it, creating that group when it does not exist yet. It reports
 // whether the account moved, so the caller can record the change.
@@ -180,21 +168,15 @@ func AssignAssertedGroup(user *model.User, group string) (bool, error) {
 // charged as the default group anyway, so the entry makes the arrangement visible
 // in the group ratio settings, where an administrator can price it separately.
 func ensureGroupRatio(group string) error {
-	assertedGroupMutex.Lock()
-	defer assertedGroupMutex.Unlock()
-
 	if ratio_setting.ContainsGroupRatio(group) {
 		return nil
 	}
-	ratios := ratio_setting.GetGroupRatioCopy()
-	ratios[group] = ratio_setting.GetGroupRatio(defaultUserGroup)
-	encoded, err := common.Marshal(ratios)
+	added, err := model.EnsureGroupRatioEntry(group)
 	if err != nil {
 		return err
 	}
-	if err := model.UpdateOption("GroupRatio", string(encoded)); err != nil {
-		return err
+	if added {
+		common.SysLog(common.LogText("created group %s with the default group's ratio", group))
 	}
-	common.SysLog(common.LogText("created group %s with the default group's ratio", group))
 	return nil
 }

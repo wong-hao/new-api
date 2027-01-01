@@ -470,7 +470,11 @@ func findOrCreateOAuthUser(c *gin.Context, provider oauth.Provider, oauthUser *o
 		}
 		if claimedUser != nil {
 			user = claimedUser
-			common.SysLog(common.LogText("[OAuth] Claimed the existing account %s (ID: %d) for the %s principal", user.Username, user.Id, provider.GetName()))
+			// A disabled account comes back unbound so the sign-in is refused
+			// below like any other disabled user; only a claimed binding is logged.
+			if user.Status == common.UserStatusEnabled {
+				common.SysLog(common.LogText("[OAuth] Claimed the existing account %s (ID: %d) for the %s principal", user.Username, user.Id, provider.GetName()))
+			}
 			return user, nil, nil
 		}
 	}
