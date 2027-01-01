@@ -16,9 +16,12 @@ FROM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e706
 ENV GO111MODULE=on CGO_ENABLED=0 GOWORK=off
 # The build does not inherit the host Go environment, so the image's default
 # proxy.golang.org is used. It is unreachable from mainland China and makes
-# `go mod download` time out; goproxy.cn is a full mirror and `direct` keeps
-# VCS fallback for modules the mirror does not serve.
-ENV GOPROXY=https://goproxy.cn,direct
+# `go mod download` time out. Pipes fall back to the next proxy on any error
+# (a comma falls back only on 404/410), so one mirror serving a wrong or broken
+# certificate does not fail the build; `direct` keeps VCS fallback for modules
+# no mirror serves. Override with --build-arg GOPROXY=... when needed.
+ARG GOPROXY=https://goproxy.cn|https://mirrors.aliyun.com/goproxy/|https://goproxy.io,direct
+ENV GOPROXY=${GOPROXY}
 
 ARG TARGETOS
 ARG TARGETARCH
