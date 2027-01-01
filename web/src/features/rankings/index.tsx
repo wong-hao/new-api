@@ -17,7 +17,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
@@ -33,19 +32,12 @@ import {
 import { useRankings } from './hooks/use-rankings'
 import type { RankingPeriod } from './types'
 
-const VALID_PERIODS: RankingPeriod[] = ['today', 'week', 'month', 'year']
-
 export function Rankings() {
   const { t } = useTranslation()
   const search = useSearch({ from: '/rankings/' })
   const navigate = useNavigate()
 
-  const period: RankingPeriod = VALID_PERIODS.includes(
-    search.period as RankingPeriod
-  )
-    ? (search.period as RankingPeriod)
-    : 'week'
-
+  const period = search.period ?? 'week'
   const rankingsQuery = useRankings(period)
   const snapshot = rankingsQuery.data?.data
 
@@ -56,10 +48,16 @@ export function Rankings() {
     })
   }
 
-  let content: ReactNode
+  let content
   if (rankingsQuery.isLoading) {
     content = <RankingsLoading />
-  } else if (snapshot) {
+  } else if (!snapshot) {
+    const message =
+      rankingsQuery.error instanceof Error
+        ? rankingsQuery.error.message
+        : t('Unable to load rankings data')
+    content = <RankingsError message={message} />
+  } else {
     content = (
       <>
         <ModelsSection
@@ -79,16 +77,6 @@ export function Rankings() {
           droppers={snapshot.top_droppers}
         />
       </>
-    )
-  } else {
-    content = (
-      <RankingsError
-        message={
-          rankingsQuery.error instanceof Error
-            ? rankingsQuery.error.message
-            : t('Unable to load rankings data')
-        }
-      />
     )
   }
 
