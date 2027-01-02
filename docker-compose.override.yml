@@ -1,28 +1,88 @@
-# Build new-api from this checkout instead of pulling calciumion/new-api:latest.
+# Site overrides for the CDUT deployment of new-api.
 #
-# docker-compose.yml points new-api at the upstream published image, which does
-# NOT contain the CAS provider added in this fork. Compose merges this file
-# automatically, so a plain `docker compose up -d --build` builds the image from
-# the local source and tags it calciumion/new-api:cdut.
+# docker-compose.yml is kept byte-identical to upstream/main so upstream
+# changes merge cleanly. Everything site-specific lives here; Compose merges
+# this file automatically for every `docker compose` command run from this
+# directory, so no `-f` flags are needed.
 #
-# The Dockerfile builds both the web frontend (oven/bun) and the Go binary, so
-# no local toolchain and no web/dist are needed here.
+# Because the overrides only apply through this file:
+#   - NEVER run `docker compose -f docker-compose.yml ...` on its own: the
+#     base file still carries upstream's plaintext default passwords (123456).
+#     Use .env (copy .env.example) to provide DB_PASSWORD, REDIS_PASSWORD and
+#     SESSION_SECRET; each is generated with `openssl rand -hex 32`.
+#   - If upstream renames an env var or a service in docker-compose.yml, the
+#     matching override below silently stops applying (or re-adds a dropped
+#     var). Re-check this file after every upstream merge.
+#   - Only `ports` needs `!override` (requires Compose >= 2.24.4); see below.
 #
 # Quick check of the merged result without starting anything:
 #   docker compose config
+
 services:
   new-api:
+    # Build from this checkout instead of pulling calciumion/new-api:latest,
+    # which does NOT contain the CAS provider added in this fork. Compose
+    # merges this automatically, so `docker compose up -d --build` builds the
+    # image from the local source and tags it calciumion/new-api:cdut, keeping
+    # the same repository as upstream but a different tag.
+    #
+    # The Dockerfile builds both the web frontend (oven/bun) and the Go binary,
+    # so no local toolchain and no web/dist are needed here.
     build:
       context: .
       dockerfile: Dockerfile
-    # Same repository as upstream, a different tag: the running container is
-    # this fork's build, not the upstream `latest`.
     image: calciumion/new-api:cdut
 
-# docker-compose.yml binds 127.0.0.1:3000, which is only reachable from the
-# server itself — that is the intended setup behind an Nginx/Caddy reverse proxy
-# on the same host. For a first smoke test without a proxy, change that one line
-# in docker-compose.yml to:
-#     - "3000:3000"
-# Do not add a second `ports:` entry here: Compose appends port lists rather
-# than replacing them, so both bindings would be applied and clash on 3000.
+    # Compose appends port lists, so a plain entry would add a second binding
+    # on 3000 next to upstream's "3000:3000" and clash. `!override` replaces
+    # the whole list with the loopback binding, which is the intended setup
+    # behind an Nginx/Caddy reverse proxy on the same host. For a first smoke
+    # test without a proxy, set it to "3000:3000" instead. If upstream later
+    # changes its published port, mirror the change here by hand.
+    ports: !override
+      - "127.0.0.1:3000:3000"
+
+    # Environment lists merge by variable name: same-name entries below
+    # replace upstream's values, new names are added. Values that matter for
+    # security (SQL_DSN, REDIS_CONN_STRING, SESSION_SECRET) now come from .env
+    # and fail the command when missing instead of falling back to a default.
+    environment:
+      - SQL_DSN=postgresql://root:${DB_PASSWORD:?set DB_PASSWORD in .env}@postgres:5432/new-api
+      - REDIS_CONN_STRING=redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379
+      # Must be identical on every node and must not change, or sessions break on restart.
+      - SESSION_SECRET=${SESSION_SECRET:?set SESSION_SECRET in .env}
+      # true enables the Secure refresh cookie and the strict refresh/logout OriginGuard;
+      # false disables the guard and is for local HTTP only.
+      - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-false}
+      # Exact HTTPS origins, required when SESSION_COOKIE_SECURE=true.
+      - SESSION_COOKIE_TRUSTED_URL=${SESSION_COOKIE_TRUSTED_URL:-}
+      # Shared per-IP limit for critical routes (login, registration, password reset,
+      # OAuth/CAS callbacks, ...); upstream defaults are 20 per 1200s.
+      - CRITICAL_RATE_LIMIT=200
+      - CRITICAL_RATE_LIMIT_DURATION=300
+
+    # Network lists are append-only, so this adds shared_net next to upstream's
+    # new-api-network without disturbing it.
+    networks:
+      - shared_net
+
+  redis:
+    # `command` is replaced as a whole, not merged per argument. If upstream
+    # adds redis flags, they will be dropped here until copied below.
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    networks:
+      - shared_net
+
+  postgres:
+    # Replaces upstream's POSTGRES_PASSWORD; it must match the SQL_DSN above.
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    networks:
+      - shared_net
+
+networks:
+  # Shared external network used to reach other stack services; it must already
+  # exist: run `docker network create shared_net` once before `docker compose
+  # up`, or the services fail to start.
+  shared_net:
+    external: true
